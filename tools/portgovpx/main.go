@@ -1,0 +1,519 @@
+// Command portgovpx computes which top-level declarations of a Go module a set
+// of root declarations needs, and writes them into another module with the
+// import path and the licence header rewritten.
+//
+// It was written to port the decoder subset of github.com/thesyncim/govpx
+// v0.5.3 (BSD-3-Clause) into go-avkit/vpx, whose decoders share files and
+// packages with the encoder. The closure is taken per declaration, under
+// several GOOS/GOARCH/GOEXPERIMENT configurations, and the union is kept. A
+// file whose every declaration is needed is copied byte for byte (plus the
+// header); any other file is rewritten with only the needed declarations and
+// the imports they use.
+//
+//	portgovpx --src ~/go/pkg/mod/github.com/thesyncim/govpx@v0.5.3 \
+//	  --root github.com/thesyncim/govpx/internal/vp8/codec.VP8Decoder \
+//	  --dst ./out --header header.txt
+package main
+
+import (
+	"bytes"
+	"fmt"
+	"go/ast"
+	"go/format"
+	"go/parser"
+	"go/printer"
+	"go/token"
+	"go/types"
+	"io"
+	"os"
+	"path/filepath"
+	"sort"
+	"strings"
+
+	"github.com/spf13/cobra"
+	"golang.org/x/tools/go/packages"
+)
+
+var osExit = os.Exit
+
+// The three calls below fail only on a broken host (no working directory, a
+// directory removed under us, no go command), which a test cannot arrange
+// portably; tests replace them to prove the error is returned.
+var (
+	absPath      = filepath.Abs
+	readDir      = os.ReadDir
+	loadPackages = packages.Load
+)
+
+// relSlash returns file relative to dir, slash-separated. Both are absolute
+// in every use, so Rel cannot fail; if it ever did, the file is returned as is.
+func relSlash(dir, file string) string {
+	r, err := filepath.Rel(dir, file)
+	if err != nil {
+		return filepath.ToSlash(file)
+	}
+	return filepath.ToSlash(r)
+}
+
+// Config is one build configuration the closure is taken under.
+type Config struct {
+	GOOS, GOARCH, GOEXPERIMENT string
+}
+
+func (c Config) String() string {
+	return c.GOOS + "/" + c.GOARCH + "+" + c.GOEXPERIMENT
+}
+
+// DefaultConfigs covers every architecture file set of govpx.
+func DefaultConfigs() []Config {
+	return []Config{
+		{"linux", "amd64", ""}, {"linux", "amd64", "simd"},
+		{"linux", "arm64", ""}, {"linux", "arm64", "simd"},
+		{"darwin", "arm64", ""}, {"windows", "amd64", ""},
+		{"linux", "386", ""}, {"linux", "arm", ""},
+		{"linux", "riscv64", ""}, {"linux", "s390x", ""},
+		{"linux", "ppc64le", ""}, {"linux", "loong64", ""},
+		{"js", "wasm", ""},
+	}
+}
+
+// Selection is what the closure keeps of one file: the byte offsets of the
+// kept declarations (the start of the declaration, or of the spec inside a
+// var/type group), and the import paths those declarations use.
+type Selection struct {
+	Units   map[int]bool
+	Imports map[string]bool
+}
+
+// Result is the closure: kept units per file (slash path relative to the
+// source directory), and the non-Go files found beside kept files.
+type Result struct {
+	Files  map[string]*Selection
+	Others []string
+}
+
+// Names returns the kept files, sorted.
+func (r *Result) Names() []string {
+	var n []string
+	for f := range r.Files {
+		n = append(n, f)
+	}
+	sort.Strings(n)
+	return n
+}
+
+// Closure takes the closure of roots ("importpath.Name") under every
+// configuration and unions the kept declarations.
+func Closure(dir string, roots []string, configs []Config) (*Result, error) {
+	dir, err := absPath(dir)
+	if err != nil {
+		return nil, err
+	}
+	res := &Result{Files: map[string]*Selection{}}
+	for _, c := range configs {
+		if err := closureOne(dir, roots, c, res); err != nil {
+			return nil, fmt.Errorf("%s: %w", c, err)
+		}
+	}
+	dirs := map[string]bool{}
+	for f := range res.Files {
+		dirs[filepath.ToSlash(filepath.Dir(f))] = true
+	}
+	for d := range dirs {
+		ents, err := readDir(filepath.Join(dir, filepath.FromSlash(d)))
+		if err != nil {
+			return nil, err
+		}
+		for _, e := range ents {
+			if !e.IsDir() && !strings.HasSuffix(e.Name(), ".go") {
+				res.Others = append(res.Others, d+"/"+e.Name())
+			}
+		}
+	}
+	sort.Strings(res.Others)
+	return res, nil
+}
+
+// unit is one top-level declaration (or one spec of a var/type group; a const
+// group is one unit, because an omitted initialiser repeats the previous one).
+type unit struct {
+	file     string
+	off      int
+	pos, end token.Pos
+	node     ast.Node
+	pkg      *packages.Package
+	blank    bool // var _ ...: dropped
+	isInit   bool
+}
+
+func closureOne(dir string, roots []string, c Config, res *Result) error {
+	cfg := &packages.Config{
+		Mode: packages.NeedName | packages.NeedFiles | packages.NeedCompiledGoFiles |
+			packages.NeedSyntax | packages.NeedTypes | packages.NeedTypesInfo |
+			packages.NeedImports | packages.NeedDeps,
+		Dir: dir,
+		Env: append(os.Environ(), "GOOS="+c.GOOS, "GOARCH="+c.GOARCH,
+			"GOEXPERIMENT="+c.GOEXPERIMENT, "CGO_ENABLED=0", "GOFLAGS=-mod=mod"),
+	}
+	pkgs, err := loadPackages(cfg, "./...")
+	if err != nil {
+		return err
+	}
+	inModule := map[string]*packages.Package{}
+	for _, p := range pkgs {
+		if len(p.Errors) > 0 {
+			return fmt.Errorf("package %s: %v", p.PkgPath, p.Errors[0])
+		}
+		inModule[p.PkgPath] = p
+	}
+	rel := func(p *packages.Package, pos token.Pos) string {
+		return relSlash(dir, p.Fset.Position(pos).Filename)
+	}
+	// Units, indexed by file for position lookup.
+	unitsOf := map[string][]*unit{}
+	var inits []*unit
+	for _, p := range pkgs {
+		for i, f := range p.Syntax {
+			fn := relSlash(dir, p.CompiledGoFiles[i])
+			add := func(n ast.Node) *unit {
+				u := &unit{file: fn, off: p.Fset.Position(n.Pos()).Offset, pos: n.Pos(), end: n.End(), node: n, pkg: p}
+				unitsOf[fn] = append(unitsOf[fn], u)
+				return u
+			}
+			for _, d := range f.Decls {
+				switch d := d.(type) {
+				case *ast.FuncDecl:
+					u := add(d)
+					if d.Recv == nil && d.Name.Name == "init" {
+						u.isInit = true
+						inits = append(inits, u)
+					}
+				case *ast.GenDecl:
+					switch {
+					case d.Tok == token.IMPORT:
+					case d.Tok == token.CONST:
+						add(d)
+					default:
+						for _, s := range d.Specs {
+							u := add(s)
+							if vs, ok := s.(*ast.ValueSpec); ok && len(vs.Names) == 1 && vs.Names[0].Name == "_" {
+								u.blank = true
+							}
+						}
+					}
+				}
+			}
+		}
+	}
+	find := func(p *packages.Package, pos token.Pos) *unit {
+		for _, u := range unitsOf[rel(p, pos)] {
+			// the doc comment precedes pos of the node; objects live inside it
+			if u.pos <= pos && pos < u.end {
+				return u
+			}
+		}
+		return nil
+	}
+	reached := map[*unit]bool{}
+	var work []*unit
+	push := func(u *unit) {
+		if u == nil || u.blank || reached[u] {
+			return
+		}
+		reached[u] = true
+		work = append(work, u)
+	}
+	addObj := func(o types.Object) {
+		if o == nil || o.Pkg() == nil || inModule[o.Pkg().Path()] == nil {
+			return
+		}
+		if f, ok := o.(*types.Func); ok {
+			o = f.Origin()
+		}
+		if v, ok := o.(*types.Var); ok {
+			o = v.Origin()
+		}
+		p := inModule[o.Pkg().Path()]
+		push(find(p, o.Pos()))
+		if tn, ok := o.(*types.TypeName); ok {
+			if n, ok := tn.Type().(*types.Named); ok {
+				for i := 0; i < n.NumMethods(); i++ {
+					push(find(p, n.Method(i).Pos()))
+				}
+			}
+		}
+	}
+	for _, r := range roots {
+		i := strings.LastIndex(r, ".")
+		if i < 0 {
+			return fmt.Errorf("bad root %q", r)
+		}
+		p := inModule[r[:i]]
+		if p == nil {
+			return fmt.Errorf("root package %q not loaded", r[:i])
+		}
+		o := p.Types.Scope().Lookup(r[i+1:])
+		if o == nil {
+			return fmt.Errorf("root %q not found", r)
+		}
+		addObj(o)
+	}
+	reachedPkg := map[string]bool{}
+	doneInit := map[*unit]bool{}
+	for {
+		for len(work) > 0 {
+			u := work[len(work)-1]
+			work = work[:len(work)-1]
+			reachedPkg[u.pkg.PkgPath] = true
+			ast.Inspect(u.node, func(n ast.Node) bool {
+				if id, ok := n.(*ast.Ident); ok {
+					if o := u.pkg.TypesInfo.Uses[id]; o != nil {
+						addObj(o)
+					}
+				}
+				return true
+			})
+		}
+		grew := false
+		for _, u := range inits {
+			if reachedPkg[u.pkg.PkgPath] && !doneInit[u] {
+				doneInit[u] = true
+				push(u)
+				grew = true
+			}
+		}
+		if !grew {
+			break
+		}
+	}
+	// Record: kept units and the imports they use.
+	for u := range reached {
+		sel := res.Files[u.file]
+		if sel == nil {
+			sel = &Selection{Units: map[int]bool{}, Imports: map[string]bool{}}
+			res.Files[u.file] = sel
+		}
+		sel.Units[u.off] = true
+		ast.Inspect(u.node, func(n ast.Node) bool {
+			if id, ok := n.(*ast.Ident); ok {
+				if pn, ok := u.pkg.TypesInfo.Uses[id].(*types.PkgName); ok {
+					sel.Imports[pn.Imported().Path()] = true
+				}
+			}
+			return true
+		})
+	}
+	return nil
+}
+
+// Emit returns the text of file src as kept by sel. A file whose every
+// declaration is kept is returned unchanged.
+func Emit(src []byte, name string, sel *Selection) ([]byte, error) {
+	fset := token.NewFileSet()
+	f, err := parser.ParseFile(fset, name, src, parser.ParseComments|parser.SkipObjectResolution)
+	if err != nil {
+		return nil, err
+	}
+	off := func(p token.Pos) int { return fset.Position(p).Offset }
+	all := true
+	var decls []ast.Decl
+	keepRange := [][2]token.Pos{}
+	for _, d := range f.Decls {
+		switch d := d.(type) {
+		case *ast.FuncDecl:
+			if sel.Units[off(d.Pos())] {
+				decls = append(decls, d)
+				keepRange = append(keepRange, [2]token.Pos{d.Pos(), d.End()})
+			} else {
+				all = false
+			}
+		case *ast.GenDecl:
+			if d.Tok == token.IMPORT {
+				continue
+			}
+			if d.Tok == token.CONST {
+				if sel.Units[off(d.Pos())] {
+					decls = append(decls, d)
+					keepRange = append(keepRange, [2]token.Pos{d.Pos(), d.End()})
+				} else {
+					all = false
+				}
+				continue
+			}
+			var specs []ast.Spec
+			for _, s := range d.Specs {
+				if sel.Units[off(s.Pos())] {
+					specs = append(specs, s)
+				} else {
+					all = false
+				}
+			}
+			if len(specs) > 0 {
+				nd := *d
+				nd.Specs = specs
+				decls = append(decls, &nd)
+				keepRange = append(keepRange, [2]token.Pos{d.Pos(), d.End()})
+			}
+		}
+	}
+	if all {
+		return src, nil
+	}
+	// Imports: keep those used (or blank/dot).
+	var imports []ast.Spec
+	for _, s := range f.Imports {
+		p := strings.Trim(s.Path.Value, "\"`") // the parser has already validated the literal
+		if sel.Imports[p] || (s.Name != nil && (s.Name.Name == "_" || s.Name.Name == ".")) {
+			imports = append(imports, s)
+		}
+	}
+	nf := *f
+	nf.Decls = nil
+	if len(imports) > 0 {
+		nf.Decls = append(nf.Decls, &ast.GenDecl{Tok: token.IMPORT, Lparen: 1, Specs: imports})
+	}
+	nf.Decls = append(nf.Decls, decls...)
+	nf.Imports = nil
+	for _, s := range imports {
+		nf.Imports = append(nf.Imports, s.(*ast.ImportSpec))
+	}
+	nf.Comments = nil
+	for _, cg := range f.Comments {
+		keep := cg.End() <= f.Package
+		for _, r := range keepRange {
+			if cg.Pos() >= r[0] && cg.End() <= r[1] {
+				keep = true
+			}
+		}
+		for _, s := range imports {
+			if cg.Pos() >= s.Pos() && cg.End() <= s.End()+1 {
+				keep = true
+			}
+		}
+		if keep {
+			nf.Comments = append(nf.Comments, cg)
+		}
+	}
+	var buf bytes.Buffer
+	// A bytes.Buffer cannot fail to write, and a tree the printer cannot print
+	// yields text that format.Source refuses.
+	_ = (&printer.Config{Mode: printer.UseSpaces | printer.TabIndent, Tabwidth: 8}).Fprint(&buf, fset, &nf)
+	return format.Source(buf.Bytes())
+}
+
+// Rewrite returns src with the import path prefix replaced and the
+// derivation header put first.
+func Rewrite(src []byte, rel, from, to, header string) []byte {
+	s := strings.ReplaceAll(string(src), from, to)
+	h := strings.ReplaceAll(header, "{path}", rel)
+	return []byte(h + "\n" + s)
+}
+
+// A Patch is a deliberate change to a govpx file, made by the generator so that the output is
+// still wholly generated. Old must occur in the emitted file exactly once.
+type Patch struct{ Old, New string }
+
+// Patches lists the changes from govpx v0.5.3, by source path.
+var Patches = map[string][]Patch{
+	// govpx shifts an int by 32, which does not compile where int is 32 bits wide.
+	"internal/vpx/buffers/aligned.go": {
+		{"\tv--\n\tv |= v >> 1\n\tv |= v >> 2\n\tv |= v >> 4\n\tv |= v >> 8\n\tv |= v >> 16\n\tv |= v >> 32\n\treturn v + 1\n",
+			"\t// Changed from govpx v0.5.3, whose `v >> 32` does not compile where int is 32 bits.\n\treturn 1 << bits.Len(uint(v-1))\n"},
+		{"import (\n\t\"reflect\"", "import (\n\t\"math/bits\"\n\t\"reflect\""},
+	},
+}
+
+// ApplyPatches applies the patches of the source file rel to out.
+func ApplyPatches(out []byte, rel string, patches map[string][]Patch) ([]byte, error) {
+	s := string(out)
+	for _, p := range patches[rel] {
+		if n := strings.Count(s, p.Old); n != 1 {
+			return nil, fmt.Errorf("%s: a patch's old text occurs %d times, want 1", rel, n)
+		}
+		s = strings.Replace(s, p.Old, p.New, 1)
+	}
+	return []byte(s), nil
+}
+
+// Write emits every kept file from src into dst.
+func Write(src, dst string, res *Result, from, to, header string) error {
+	for _, f := range res.Names() {
+		b, err := os.ReadFile(filepath.Join(src, filepath.FromSlash(f)))
+		if err != nil {
+			return err
+		}
+		out, err := Emit(b, f, res.Files[f])
+		if err != nil {
+			return fmt.Errorf("%s: %w", f, err)
+		}
+		out, err = ApplyPatches(out, f, Patches)
+		if err != nil {
+			return err
+		}
+		target := filepath.Join(dst, filepath.FromSlash(f))
+		if err := os.MkdirAll(filepath.Dir(target), 0o755); err != nil {
+			return err
+		}
+		if err := os.WriteFile(target, Rewrite(out, f, from, to, header), 0o644); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// RootCmd builds the command.
+func RootCmd() *cobra.Command {
+	var src, dst, from, to, headerFile string
+	var roots []string
+	cmd := &cobra.Command{
+		Use:           "portgovpx --src DIR --root pkg.Name... [--dst DIR --header FILE]",
+		Short:         "per-declaration closure of root declarations, and a licence-preserving copy",
+		SilenceUsage:  true,
+		SilenceErrors: true,
+		Args:          cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			res, err := Closure(src, roots, DefaultConfigs())
+			if err != nil {
+				return err
+			}
+			out := cmd.OutOrStdout()
+			if dst == "" {
+				for _, f := range res.Names() {
+					fmt.Fprintln(out, f)
+				}
+				for _, o := range res.Others {
+					fmt.Fprintln(cmd.ErrOrStderr(), "non-Go file beside a kept file:", o)
+				}
+				return nil
+			}
+			hb, err := os.ReadFile(headerFile)
+			if err != nil {
+				return err
+			}
+			return Write(src, dst, res, from, to, strings.TrimRight(string(hb), "\n")+"\n")
+		},
+	}
+	f := cmd.Flags()
+	f.StringVar(&src, "src", "", "source module directory")
+	f.StringVar(&dst, "dst", "", "destination directory; empty lists the kept files")
+	f.StringSliceVar(&roots, "root", nil, "root declaration importpath.Name (repeatable)")
+	f.StringVar(&from, "from", "github.com/thesyncim/govpx/", "import path prefix to replace")
+	f.StringVar(&to, "to", "github.com/go-avkit/vpx/", "replacement")
+	f.StringVar(&headerFile, "header", "", "derivation header file; {path} is the source path")
+	_ = cmd.MarkFlagRequired("src")
+	return cmd
+}
+
+func run(args []string, out, errw io.Writer) int {
+	cmd := RootCmd()
+	cmd.SetArgs(args)
+	cmd.SetOut(out)
+	cmd.SetErr(errw)
+	if err := cmd.Execute(); err != nil {
+		fmt.Fprintln(errw, "portgovpx:", err)
+		return 1
+	}
+	return 0
+}
+
+func main() { osExit(run(os.Args[1:], os.Stdout, os.Stderr)) }
