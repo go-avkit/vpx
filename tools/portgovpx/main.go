@@ -409,6 +409,32 @@ func Rewrite(src []byte, rel, from, to, header string) []byte {
 	return []byte(h + "\n" + s)
 }
 
+// A Patch is a deliberate change to a govpx file, made by the generator so that the output is
+// still wholly generated. Old must occur in the emitted file exactly once.
+type Patch struct{ Old, New string }
+
+// Patches lists the changes from govpx v0.5.3, by source path.
+var Patches = map[string][]Patch{
+	// govpx shifts an int by 32, which does not compile where int is 32 bits wide.
+	"internal/vpx/buffers/aligned.go": {
+		{"\tv--\n\tv |= v >> 1\n\tv |= v >> 2\n\tv |= v >> 4\n\tv |= v >> 8\n\tv |= v >> 16\n\tv |= v >> 32\n\treturn v + 1\n",
+			"\t// Changed from govpx v0.5.3, whose `v >> 32` does not compile where int is 32 bits.\n\treturn 1 << bits.Len(uint(v-1))\n"},
+		{"import (\n\t\"reflect\"", "import (\n\t\"math/bits\"\n\t\"reflect\""},
+	},
+}
+
+// ApplyPatches applies the patches of the source file rel to out.
+func ApplyPatches(out []byte, rel string, patches map[string][]Patch) ([]byte, error) {
+	s := string(out)
+	for _, p := range patches[rel] {
+		if n := strings.Count(s, p.Old); n != 1 {
+			return nil, fmt.Errorf("%s: a patch's old text occurs %d times, want 1", rel, n)
+		}
+		s = strings.Replace(s, p.Old, p.New, 1)
+	}
+	return []byte(s), nil
+}
+
 // Write emits every kept file from src into dst.
 func Write(src, dst string, res *Result, from, to, header string) error {
 	for _, f := range res.Names() {
@@ -419,6 +445,10 @@ func Write(src, dst string, res *Result, from, to, header string) error {
 		out, err := Emit(b, f, res.Files[f])
 		if err != nil {
 			return fmt.Errorf("%s: %w", f, err)
+		}
+		out, err = ApplyPatches(out, f, Patches)
+		if err != nil {
+			return err
 		}
 		target := filepath.Join(dst, filepath.FromSlash(f))
 		if err := os.MkdirAll(filepath.Dir(target), 0o755); err != nil {
