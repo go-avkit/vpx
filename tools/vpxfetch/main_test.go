@@ -147,6 +147,26 @@ func TestFetchRefusalsAreNamed(t *testing.T) {
 	}
 }
 
+func TestFetchMalformedManifestsPattern(t *testing.T) {
+	// A directory name that is a malformed glob pattern is refused, not read as no manifests.
+	_, err := run(t, "--manifests", "[", "--dir", t.TempDir())
+	if !errors.Is(err, filepath.ErrBadPattern) {
+		t.Errorf("--manifests [: %v, want filepath.ErrBadPattern", err)
+	}
+}
+
+// fetchT is fetch with a panic turned into a failure: an ignored error would
+// otherwise surface as a nil dereference, which is luck and not an assertion.
+func fetchT(t *testing.T, client *http.Client, base, dir, name string) error {
+	t.Helper()
+	defer func() {
+		if r := recover(); r != nil {
+			t.Fatalf("fetch panicked: %v", r)
+		}
+	}()
+	return fetch(client, base, dir, name)
+}
+
 func TestFetchFailures(t *testing.T) {
 	// A server that promises more than it sends.
 	short := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -163,14 +183,14 @@ func TestFetchFailures(t *testing.T) {
 	}
 	// A directory that is not there: the temporary file cannot be created.
 	missing := filepath.Join(t.TempDir(), "missing")
-	if err := fetch(http.DefaultClient, short.URL+"/", missing, "a.ivf"); err == nil {
+	if err := fetchT(t, http.DefaultClient, short.URL+"/", missing, "a.ivf"); err == nil {
 		t.Error("an absent directory: want an error")
 	}
 	// A server that is gone.
 	gone := httptest.NewServer(http.NotFoundHandler())
 	url := gone.URL + "/"
 	gone.Close()
-	if err := fetch(http.DefaultClient, url, t.TempDir(), "a.ivf"); err == nil || strings.Contains(err.Error(), "HTTP") {
+	if err := fetchT(t, http.DefaultClient, url, t.TempDir(), "a.ivf"); err == nil || strings.Contains(err.Error(), "HTTP") {
 		t.Errorf("an unreachable server gave %v, want a connection error", err)
 	}
 }

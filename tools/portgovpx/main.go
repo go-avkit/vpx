@@ -28,7 +28,6 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
-	"strconv"
 	"strings"
 
 	"github.com/spf13/cobra"
@@ -36,6 +35,25 @@ import (
 )
 
 var osExit = os.Exit
+
+// The three calls below fail only on a broken host (no working directory, a
+// directory removed under us, no go command), which a test cannot arrange
+// portably; tests replace them to prove the error is returned.
+var (
+	absPath      = filepath.Abs
+	readDir      = os.ReadDir
+	loadPackages = packages.Load
+)
+
+// relSlash returns file relative to dir, slash-separated. Both are absolute
+// in every use, so Rel cannot fail; if it ever did, the file is returned as is.
+func relSlash(dir, file string) string {
+	r, err := filepath.Rel(dir, file)
+	if err != nil {
+		return filepath.ToSlash(file)
+	}
+	return filepath.ToSlash(r)
+}
 
 // Config is one build configuration the closure is taken under.
 type Config struct {
@@ -87,7 +105,7 @@ func (r *Result) Names() []string {
 // Closure takes the closure of roots ("importpath.Name") under every
 // configuration and unions the kept declarations.
 func Closure(dir string, roots []string, configs []Config) (*Result, error) {
-	dir, err := filepath.Abs(dir)
+	dir, err := absPath(dir)
 	if err != nil {
 		return nil, err
 	}
@@ -102,7 +120,7 @@ func Closure(dir string, roots []string, configs []Config) (*Result, error) {
 		dirs[filepath.ToSlash(filepath.Dir(f))] = true
 	}
 	for d := range dirs {
-		ents, err := os.ReadDir(filepath.Join(dir, filepath.FromSlash(d)))
+		ents, err := readDir(filepath.Join(dir, filepath.FromSlash(d)))
 		if err != nil {
 			return nil, err
 		}
@@ -137,7 +155,7 @@ func closureOne(dir string, roots []string, c Config, res *Result) error {
 		Env: append(os.Environ(), "GOOS="+c.GOOS, "GOARCH="+c.GOARCH,
 			"GOEXPERIMENT="+c.GOEXPERIMENT, "CGO_ENABLED=0", "GOFLAGS=-mod=mod"),
 	}
-	pkgs, err := packages.Load(cfg, "./...")
+	pkgs, err := loadPackages(cfg, "./...")
 	if err != nil {
 		return err
 	}
@@ -149,22 +167,14 @@ func closureOne(dir string, roots []string, c Config, res *Result) error {
 		inModule[p.PkgPath] = p
 	}
 	rel := func(p *packages.Package, pos token.Pos) string {
-		r, err := filepath.Rel(dir, p.Fset.Position(pos).Filename)
-		if err != nil {
-			return ""
-		}
-		return filepath.ToSlash(r)
+		return relSlash(dir, p.Fset.Position(pos).Filename)
 	}
 	// Units, indexed by file for position lookup.
 	unitsOf := map[string][]*unit{}
 	var inits []*unit
 	for _, p := range pkgs {
 		for i, f := range p.Syntax {
-			fn, err := filepath.Rel(dir, p.CompiledGoFiles[i])
-			if err != nil {
-				return err
-			}
-			fn = filepath.ToSlash(fn)
+			fn := relSlash(dir, p.CompiledGoFiles[i])
 			add := func(n ast.Node) *unit {
 				u := &unit{file: fn, off: p.Fset.Position(n.Pos()).Offset, pos: n.Pos(), end: n.End(), node: n, pkg: p}
 				unitsOf[fn] = append(unitsOf[fn], u)
@@ -313,7 +323,7 @@ func Emit(src []byte, name string, sel *Selection) ([]byte, error) {
 		case *ast.FuncDecl:
 			if sel.Units[off(d.Pos())] {
 				decls = append(decls, d)
-				keepRange = append(keepRange, [2]token.Pos{docStart(d.Doc, d.Pos()), d.End()})
+				keepRange = append(keepRange, [2]token.Pos{d.Pos(), d.End()})
 			} else {
 				all = false
 			}
@@ -324,7 +334,7 @@ func Emit(src []byte, name string, sel *Selection) ([]byte, error) {
 			if d.Tok == token.CONST {
 				if sel.Units[off(d.Pos())] {
 					decls = append(decls, d)
-					keepRange = append(keepRange, [2]token.Pos{docStart(d.Doc, d.Pos()), d.End()})
+					keepRange = append(keepRange, [2]token.Pos{d.Pos(), d.End()})
 				} else {
 					all = false
 				}
@@ -342,7 +352,7 @@ func Emit(src []byte, name string, sel *Selection) ([]byte, error) {
 				nd := *d
 				nd.Specs = specs
 				decls = append(decls, &nd)
-				keepRange = append(keepRange, [2]token.Pos{docStart(d.Doc, d.Pos()), d.End()})
+				keepRange = append(keepRange, [2]token.Pos{d.Pos(), d.End()})
 			}
 		}
 	}
@@ -352,10 +362,7 @@ func Emit(src []byte, name string, sel *Selection) ([]byte, error) {
 	// Imports: keep those used (or blank/dot).
 	var imports []ast.Spec
 	for _, s := range f.Imports {
-		p, err := strconv.Unquote(s.Path.Value)
-		if err != nil {
-			return nil, err
-		}
+		p := strings.Trim(s.Path.Value, "\"`") // the parser has already validated the literal
 		if sel.Imports[p] || (s.Name != nil && (s.Name.Name == "_" || s.Name.Name == ".")) {
 			imports = append(imports, s)
 		}
@@ -388,17 +395,10 @@ func Emit(src []byte, name string, sel *Selection) ([]byte, error) {
 		}
 	}
 	var buf bytes.Buffer
-	if err := (&printer.Config{Mode: printer.UseSpaces | printer.TabIndent, Tabwidth: 8}).Fprint(&buf, fset, &nf); err != nil {
-		return nil, err
-	}
+	// A bytes.Buffer cannot fail to write, and a tree the printer cannot print
+	// yields text that format.Source refuses.
+	_ = (&printer.Config{Mode: printer.UseSpaces | printer.TabIndent, Tabwidth: 8}).Fprint(&buf, fset, &nf)
 	return format.Source(buf.Bytes())
-}
-
-func docStart(doc *ast.CommentGroup, pos token.Pos) token.Pos {
-	if doc != nil {
-		return doc.Pos()
-	}
-	return pos
 }
 
 // Rewrite returns src with the import path prefix replaced and the

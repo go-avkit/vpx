@@ -82,7 +82,7 @@ func E() int { return 2 }
 func TestClosureAndEmit(t *testing.T) {
 	root := fixture(t)
 	cfgs := []Config{{"linux", "amd64", ""}, {"linux", "arm64", ""}}
-	res, err := Closure(root, []string{"example.com/m/dec.D"}, cfgs)
+	res, err := closureT(t, root, []string{"example.com/m/dec.D"}, cfgs)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -132,12 +132,12 @@ func TestClosureErrors(t *testing.T) {
 	root := fixture(t)
 	cfg := []Config{{"linux", "amd64", ""}}
 	for _, r := range []string{"nodot", "example.com/m/none.X", "example.com/m/dec.Missing"} {
-		if _, err := Closure(root, []string{r}, cfg); err == nil {
+		if _, err := closureT(t, root, []string{r}, cfg); err == nil {
 			t.Errorf("root %q: want error", r)
 		}
 	}
 	write(t, root, "dec/bad.go", "package dec\n\nvar _ = undefined\n")
-	if _, err := Closure(root, []string{"example.com/m/dec.D"}, cfg); err == nil {
+	if _, err := closureT(t, root, []string{"example.com/m/dec.D"}, cfg); err == nil {
 		t.Error("type error must fail the closure")
 	}
 }
@@ -153,7 +153,7 @@ func TestRewrite(t *testing.T) {
 func TestCLI(t *testing.T) {
 	root := fixture(t)
 	var out, errb bytes.Buffer
-	if code := run([]string{"--src", root, "--root", "example.com/m/dec.D"}, &out, &errb); code != 0 {
+	if code := runT(t, []string{"--src", root, "--root", "example.com/m/dec.D"}, &out, &errb); code != 0 {
 		t.Fatalf("exit %d: %s", code, errb.String())
 	}
 	if !strings.Contains(out.String(), "dec/dec.go") || !strings.Contains(errb.String(), "data.bin") {
@@ -161,7 +161,7 @@ func TestCLI(t *testing.T) {
 	}
 	out.Reset()
 	errb.Reset()
-	if code := run([]string{"--src", root, "--root", "bad"}, &out, &errb); code != 1 {
+	if code := runT(t, []string{"--src", root, "--root", "bad"}, &out, &errb); code != 1 {
 		t.Fatalf("exit %d", code)
 	}
 	hdrDir := t.TempDir()
