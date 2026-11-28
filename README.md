@@ -26,6 +26,10 @@ design's `Picture` type replaces it later. The package has no extra behaviour
 over govpx v0.5.3: the same 376 libvpx test vectors decode to the same md5 of
 every picture, with 0 and with 4 threads.
 
+Changes from govpx v0.5.3 (each is also noted in the file): `internal/vpx/buffers/aligned.go`
+rounds up to a power of two with `math/bits`, because govpx's `v >> 32` does not compile
+for 32-bit targets.
+
 ## Tests
 
 - `LIBVPX_VECTORS_DIR=DIR go test ./...` decodes libvpx's 376 decoder vectors and

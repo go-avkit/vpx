@@ -9,6 +9,7 @@
 package buffers
 
 import (
+	"math/bits"
 	"reflect"
 )
 
@@ -34,14 +35,8 @@ func nextPowerOfTwo(v int) int {
 	if v <= 1 {
 		return 1
 	}
-	v--
-	v |= v >> 1
-	v |= v >> 2
-	v |= v >> 4
-	v |= v >> 8
-	v |= v >> 16
-	v |= v >> 32
-	return v + 1
+	// Changed from govpx v0.5.3, whose `v >> 32` does not compile where int is 32 bits.
+	return 1 << bits.Len(uint(v-1))
 }
 
 // EnsureCapacity returns buf sliced to size, growing it with make when needed.

@@ -66,6 +66,7 @@ jobs:
           - { os: ubuntu-latest,    label: amd64,        goexperiment: '' }
           - { os: ubuntu-latest,    label: amd64 simd,   goexperiment: simd }
           - { os: ubuntu-24.04-arm, label: arm64,        goexperiment: '' }
+          - { os: ubuntu-24.04-arm, label: arm64 simd,   goexperiment: simd }
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-go@v7
