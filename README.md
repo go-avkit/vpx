@@ -1,2 +1,47 @@
 # vpx
-VP8 and VP9 decoders in Go (port of govpx v0.5.3, libvpx as oracle)
+
+VP8 and VP9 decoders in pure Go, no cgo. Packages `vp8` and `vp9` decode
+packets to planar YUV (VP9 profiles 0 and 1; profiles 2 and 3 return
+`vpx.ErrVP9NotImplemented`). The shared `vpx` package holds `Image` and the
+error sentinels.
+
+```go
+d, err := vp9.New(vp9.Options{MaxWidth: 4096, MaxHeight: 2304, Threads: 4, RowMT: true})
+// ...
+if err := d.DecodeWithPTS(packet, pts); err == nil {
+	if img, ok := d.NextFrame(); ok { /* img is valid until the next decode */ }
+}
+```
+
+## Status: v0.1.0 (M0)
+
+This release is a port of the decoder subset of
+[govpx](https://github.com/thesyncim/govpx) v0.5.3 (BSD-3-Clause), extracted by
+`tools/portgovpx` (a per-declaration closure of the decoder, written in Go with a
+test), so that every later change is made here and measured against libvpx.
+The design is in [docs/design/vpx-decoder.md](docs/design/vpx-decoder.md).
+
+At M0 the decoded picture is `vpx.Image`, a view of the decoder's buffers; the
+design's `Picture` type replaces it later. The package has no extra behaviour
+over govpx v0.5.3: the same 376 libvpx test vectors decode to the same md5 of
+every picture, with 0 and with 4 threads.
+
+## Tests
+
+- `LIBVPX_VECTORS_DIR=DIR go test ./...` decodes libvpx's 376 decoder vectors and
+  compares every picture's md5 with libvpx's. `go run ./tools/vpxfetch
+  --manifests testdata/libvpx --dir DIR` (a module of its own, in `tools/`)
+  downloads them. Without the variable the vector tests are skipped and say so.
+- Fuzz targets with committed corpora: `FuzzReadBool` (the boolean decoder against
+  RFC 6386, far past the end of the data), `FuzzVP8Decode` and `FuzzVP9Decode`
+  (any two packets; the size cap bounds allocation).
+- The ported tree (`internal/`) is not held to the 100 % coverage gate of the
+  sibling repositories: it is measured by the vectors. Hand-written code is.
+
+## Licences
+
+BSD-3-Clause, see `LICENSE`. Derived files cite their govpx path
+(`third_party/govpx/`), and where govpx cites a libvpx source file, that file's
+licence and patent grant are in `third_party/libvpx/`. The AV1-derived SIMD
+kernels carry goav1's licence in `third_party/goav1/` and the AOM patent grant is
+`PATENTS`.
