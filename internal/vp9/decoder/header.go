@@ -11,7 +11,9 @@
 package decoder
 
 import (
+	"encoding/binary"
 	"errors"
+
 	"github.com/go-avkit/vpx/internal/vp9/common"
 )
 
@@ -358,10 +360,18 @@ func SupportedOutputFormat(hdr *UncompressedHeader) bool {
 // FrameRefSignBias converts the uncompressed-header reference sign-bias fields
 // into the full VP9 reference-frame bias table.
 func FrameRefSignBias(hdr *UncompressedHeader) [MaxRefFrames]uint8 {
+	// Built as one 32-bit store: byte stores followed by the 4-byte reload of the returned array
+	// cannot be forwarded and stalled every inter block (perf annotate, 2 % of the 1-tile clip).
+	const _ = uint(MaxRefFrames - 4) // the word below holds exactly four bytes
+	const _ = uint(4 - MaxRefFrames) // (both directions: MaxRefFrames == 4)
+	const _ = uint(LastFrame - 1)    // slot 0 is intra, slots 1 to 3 are the references
+	const _ = uint(1 - LastFrame)    // (LastFrame == 1)
+	const _ = uint(common.RefsPerFrame - 3)
+	const _ = uint(3 - common.RefsPerFrame)
+	sb := &hdr.InterRef.SignBias
+	word := uint32(sb[0])<<8 | uint32(sb[1])<<16 | uint32(sb[2])<<24
 	var signBias [MaxRefFrames]uint8
-	for i := range common.RefsPerFrame {
-		signBias[LastFrame+i] = hdr.InterRef.SignBias[i]
-	}
+	binary.LittleEndian.PutUint32(signBias[:], word)
 	return signBias
 }
 
