@@ -1,0 +1,118 @@
+// Copyright (c) 2026, go-avkit
+// SPDX-License-Identifier: BSD-3-Clause
+
+package main
+
+import (
+	"bytes"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+const sample = `# Overhead  Shared Object      Symbol
+# ........  .................  ......
+    20.47%  decode-floor.test  [.] github.com/go-avkit/vpx/internal/pixel.filterWide8
+     8.14%  decode-floor.test  [.] github.com/go-avkit/vpx/internal/vp9/codec.(*VP9Decoder).reconstructVP9InterPredictBlock
+     5.58%  decode-floor.test  [.] github.com/go-avkit/vpx/internal/pixel.loopFilter8
+     3.80%  decode-floor.test  [.] github.com/go-avkit/vpx/internal/vp9/decoder.DecodeCoefsFastPlaneAfterEOB
+     2.93%  decode-floor.test  [.] github.com/go-avkit/vpx/internal/vp9/codec.(*VP9Decoder).readVP9InterBlockModeInfo
+     1.31%  decode-floor.test  [.] github.com/go-avkit/vpx/internal/vp9/dsp.inverseDCT16AVX2
+     1.25%  decode-floor.test  [.] runtime.memmove
+     0.90%  libvpx.so.9        [.] 0x000000000012ab40
+     0.40%  decode-floor.test  [.] some.unknownFunction
+`
+
+func TestClassify(t *testing.T) {
+	cases := map[string]string{
+		"github.com/go-avkit/vpx/internal/pixel.filterWide8":                                    InterPred,
+		"github.com/go-avkit/vpx/internal/pixel.filterSixNarrow8":                               InterPred,
+		"github.com/go-avkit/vpx/internal/pixel.Filter":                                         InterPred,
+		"github.com/go-avkit/vpx/internal/pixel.loopFilter8":                                    LoopFilter,
+		"github.com/go-avkit/vpx/internal/pixel.LoopFilter":                                     LoopFilter,
+		"github.com/go-avkit/vpx/internal/pixel.transposeBytes8":                                LoopFilter,
+		"github.com/go-avkit/vpx/internal/vp9/decoder.DecodeCoefsFastPlaneAfterEOB":             BoolTokens,
+		"github.com/go-avkit/vpx/internal/vp9/codec.(*VP9Decoder).readVP9InterBlockModeInfo":    ModesMV,
+		"github.com/go-avkit/vpx/internal/vp9/codec.(*VP9Decoder).readVP9ResidueBlock":          BoolTokens,
+		"github.com/go-avkit/vpx/internal/vp9/dsp.inverseDCT16AVX2":                             ITX,
+		"github.com/go-avkit/vpx/internal/pixel.AddConstant":                                    ReconAdd,
+		"github.com/go-avkit/vpx/internal/vp9/codec.(*VP9Decoder).reconstructVP9IntraPredictTx": Intra,
+		"runtime.memmove": CopyAlloc,
+		"main.nothing":    Other,
+	}
+	for sym, want := range cases {
+		if got := Classify(sym); got != want {
+			t.Errorf("Classify(%q) = %q, want %q", sym, got, want)
+		}
+	}
+}
+
+func TestParseAndRender(t *testing.T) {
+	es, err := Parse(strings.NewReader(sample))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(es) != 9 {
+		t.Fatalf("parsed %d entries, want 9", len(es))
+	}
+	var unres float64
+	for _, e := range es {
+		if e.Stage == Unresolved {
+			unres += e.Pct
+		}
+	}
+	if unres != 0.90 {
+		t.Errorf("unresolved = %v, want 0.90", unres)
+	}
+	var buf bytes.Buffer
+	Render(&buf, "T", es, 1.0)
+	out := buf.String()
+	for _, want := range []string{"### T", "| inter prediction | 28.6 % |", "| loop filter | 5.6 % |", "| unresolved | 0.9 % |", "pixel.filterWide8"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("output lacks %q:\n%s", want, out)
+		}
+	}
+	if strings.Contains(out, "some.unknownFunction") {
+		t.Errorf("a function under the threshold is listed:\n%s", out)
+	}
+}
+
+func TestParseEmpty(t *testing.T) {
+	if _, err := Parse(strings.NewReader("# nothing\n")); err == nil {
+		t.Fatal("an empty report must be an error")
+	}
+}
+
+func TestRootCmd(t *testing.T) {
+	dir := t.TempDir()
+	p := filepath.Join(dir, "r.txt")
+	if err := os.WriteFile(p, []byte(sample), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	cmd := RootCmd()
+	var out bytes.Buffer
+	cmd.SetOut(&out)
+	cmd.SetErr(&out)
+	cmd.SetArgs([]string{"--report", p, "--title", "X"})
+	if err := cmd.Execute(); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(out.String(), "### X") {
+		t.Errorf("no title in %q", out.String())
+	}
+	cmd = RootCmd()
+	cmd.SetOut(&out)
+	cmd.SetErr(&out)
+	cmd.SetArgs([]string{"--report", p})
+	if err := cmd.Execute(); err == nil {
+		t.Error("missing --title must fail")
+	}
+	cmd = RootCmd()
+	cmd.SetOut(&out)
+	cmd.SetErr(&out)
+	cmd.SetArgs([]string{"--report", filepath.Join(dir, "absent"), "--title", "X"})
+	if err := cmd.Execute(); err == nil {
+		t.Error("a missing file must fail")
+	}
+}
