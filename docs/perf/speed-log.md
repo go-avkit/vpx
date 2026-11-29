@@ -9,6 +9,7 @@ crowd_run 1080p 300-frame clips, median µs per frame.
 | v0.1.0 (M0) | 7210 | 7581 | 4969 |
 | horizontal 8-tap with VPMADDUBSW (from govpx 43f826d8) | 6944 (1.038x) | 7304 (1.038x) | 4961 (1.002x) |
 | VP9 loop filters, AVX2 (`go-videodsp/kernels` v0.22.0: 4, 8 and 16 wide, H and V, Dual edges) | 6090 (1.172x, v0.2.0 7136 in the same run) | 6151 (1.167x, v0.2.0 7180) | not run, VP8 does not use it |
+| VP9 8-tap convolution, AVX2 (`go-videodsp/kernels` v0.23.0 `mc`: horizontal, vertical, and their averaging forms; the 2-D paths run through them) | 5332 (1.181x, v0.3.0 6296 in the same run) | 5373 (1.182x, v0.3.0 6351) | not run, VP8 does not use it |
 
 libvpx single core, same clips (M0 protocol): 2623, 2610, 2427.
 
@@ -17,6 +18,13 @@ The loop-filter row was measured at load 2.8 to 3.1 on core 11, six interleaved 
 per frame) and is not used. Kernel speed against the scalar reference, per 16-line edge on Zen 4
 (`go-videodsp/kernels` `docs/bench/vp9-lf-zen4-avx2.txt`): H4 8.5x, V4 5.8x, H8 7.7x, V8 5.5x,
 H16 7.8x, V16 5.4x. The decoder is still about 2.3 times libvpx's time per frame.
+
+The convolution row was measured on core 14 at load 2.0 to 2.6, six interleaved rounds against the
+`v0.3.0` test binary, `BenchmarkDecodeClip`. Kernel speed against the scalar reference per block on
+Zen 4 (`go-videodsp/kernels` `docs/bench/vp9-conv-zen4-avx2.txt`): H and V 2.5x (4x4), 8x (8x8),
+24x (16x16), 67x (32x32), 88x (64x64); 2-D 64x64 61x. The 752 libvpx vectors (both test
+functions) pass. The horizontal kernel is tried before the `VPMADDUBSW` one of M1; the vertical
+pass and the two averaging forms are new. The split of the gain between them was not measured.
 
 ## Tried and not kept
 
@@ -36,4 +44,11 @@ H16 7.8x, V16 5.4x. The decoder is still about 2.3 times libvpx's time per frame
 - Loop filter (K1), the parts left: the single-edge `Thr` entry points (`vpxLpf*4/8/16`, one 8-line
   edge) and the high-bit-depth paths still use the scalar or `pixel.LoopFilter` code; the NEON
   kernels are an open issue in `go-videodsp/kernels`. The VP8 filters are untouched.
-- The move of the convolution into `go-videodsp/kernels`.
+- Convolution, the parts left: the fused 2-D kernel `mc.VP9Convolve8` and `mc.VP9Convolve8Avg` is
+  not wired (their 71x64 stack intermediate is zeroed on every call, which costs about as much as
+  the passes at 4x4 and 8x8; the decoder's separate horizontal and vertical passes through its
+  pooled scratch already run the kernels). Fusing the averaging into the vertical pass of the
+  2-D average (horizontal into the scratch, `mc.VP9Convolve8AvgV` into dst, instead of the 2-D
+  result then `VpxConvolveAvg`) was tried and measured 1.004x on the 1-tile clip, under the 5 %
+  bar, and not kept. Widths other than 4, 8, 16 and the multiples of 32, filter rows the
+  exactness proof rejects, and non-unit steps keep the old code. NEON kernels: go-videodsp/kernels#42.
