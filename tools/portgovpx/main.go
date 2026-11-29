@@ -442,6 +442,17 @@ var Patches = map[string][]Patch{
 		{"fusedV = macroInternalLoopFilter && col > 0", "fusedV = macroInternalLoopFilter && !lfKernels && col > 0"},
 		{"fusedH = macroInternalLoopFilter && row > 0", "fusedH = macroInternalLoopFilter && !lfKernels && row > 0"},
 	},
+	// Store-forwarding stalls in the VP9 mode parser (vpx v0.5.1).
+	"internal/vp9/codec/vp9_decoder_modes.go": vp9ModesPatches(),
+	"internal/vp9/decoder/header.go":          vp9HeaderPatches(),
+}
+
+func init() {
+	// The VPMADDUBSW horizontal 8-tap kernel (vpx v0.3.0).
+	arm64, wide, narrow := pixelMaddPatches()
+	Patches["internal/pixel/filter_arm64.go"] = arm64
+	Patches["internal/pixel/filter_avx2.go"] = wide
+	Patches["internal/pixel/filter_six_simd.go"] = narrow
 }
 
 // vp8LFKernelPatches makes the twelve VP8 loop-filter dispatch functions try

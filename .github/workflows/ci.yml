@@ -53,7 +53,15 @@ jobs:
         with:
           go-version: '1.27.4'
       - run: cd tools/vpxfetch && go vet ./... && go test ./...
-      - run: cd tools/portgovpx && go vet ./... && go test ./...
+      - run: cd tools/portgovpx && go vet ./...
+      # The regeneration gate needs the pinned govpx source: `go mod download` fetches it from the
+      # module proxy and checks it against the checksum database.
+      - name: govpx v0.5.3 source for the regeneration gate
+        run: go mod download github.com/thesyncim/govpx@v0.5.3
+      - name: portgovpx tests (regeneration gate required)
+        env:
+          GOVPX_REQUIRED: '1'
+        run: cd tools/portgovpx && go test -count=1 ./...
 
   # libvpx's 376 decoder vectors, picture by picture, native and with the SIMD experiment.
   vectors:

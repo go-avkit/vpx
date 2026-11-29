@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"io/fs"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"sort"
 	"strconv"
@@ -28,8 +29,8 @@ func govpxSource(t *testing.T) string {
 		return d
 	}
 	var cands []string
-	if p := os.Getenv("GOMODCACHE"); p != "" {
-		cands = append(cands, p)
+	if out, err := exec.Command("go", "env", "GOMODCACHE").Output(); err == nil {
+		cands = append(cands, strings.TrimSpace(string(out)))
 	}
 	if p := os.Getenv("GOPATH"); p != "" {
 		cands = append(cands, filepath.Join(p, "pkg", "mod"))

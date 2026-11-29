@@ -1,0 +1,107 @@
+package main
+
+import "strings"
+
+// Patches that were first made by hand in the generated files (vpx v0.3.0 to v0.5.1) and are now
+// carried by the generator, so that a regeneration reproduces them. TestRegenerationMatchesCommitted
+// is the gate.
+
+// paramField is one field of a vp9InterPredictPlaneParams literal.
+type paramField struct{ key, val string }
+
+// paramsLiteralPatch turns the composite literal `params := vp9InterPredictPlaneParams{...}` at the
+// given indentation into field stores into a zeroed variable. The literal is built in a temporary
+// and copied with 16-byte loads of 8-byte stores, a store-forwarding stall.
+func paramsLiteralPatch(indent string, comment string, fields []paramField) Patch {
+	width := 0
+	for _, f := range fields {
+		width = max(width, len(f.key)+1)
+	}
+	var old, nw strings.Builder
+	old.WriteString(indent + "params := vp9InterPredictPlaneParams{\n")
+	nw.WriteString(comment)
+	nw.WriteString(indent + "var params vp9InterPredictPlaneParams\n")
+	for _, f := range fields {
+		k := f.key + ":"
+		old.WriteString(indent + "\t" + k + strings.Repeat(" ", width+1-len(k)) + f.val + ",\n")
+		nw.WriteString(indent + "params." + f.key + " = " + f.val + "\n")
+	}
+	old.WriteString(indent + "}\n")
+	return Patch{old.String(), nw.String()}
+}
+
+func vp9ModesPatches() []Patch {
+	common := func(dstRows, srcRows string, sf, dstBase, avg bool) []paramField {
+		f := []paramField{{"hdr", "hdr"}, {"pd", "pd"}, {"mi", "mi"}}
+		if sf {
+			f = append(f, paramField{"sf", "sf"})
+		}
+		f = append(f, paramField{"dst", "dst"}, paramField{"src", "src"}, paramField{"srcFull", "srcFull"},
+			paramField{"bsize", "bsize"}, paramField{"miRow", "miRow"}, paramField{"miCol", "miCol"},
+			paramField{"srcBaseX", "x0"}, paramField{"srcBaseY", "y0"})
+		if dstBase {
+			f = append(f, paramField{"dstBaseX", "x0"}, paramField{"dstBaseY", "y0"})
+		}
+		f = append(f, paramField{"bw", "bw"}, paramField{"bh", "bh"}, paramField{"dstStride", "dstStride"},
+			paramField{"dstRows", dstRows}, paramField{"srcStride", "srcStride"}, paramField{"srcRows", srcRows},
+			paramField{"srcWidth", "srcWidth"}, paramField{"srcHeight", "srcHeight"}, paramField{"srcOrigin", "srcOrigin"},
+			paramField{"srcBorderX", "srcBorderX"}, paramField{"srcBorderY", "srcBorderY"})
+		if avg {
+			f = append(f, paramField{"avg", "vp9dec.BoolInt(avg)"})
+		}
+		return f
+	}
+	const stall = "\t\t\t\t// Field stores into a zeroed variable, not a composite literal: the literal\n" +
+		"\t\t\t\t// is built in a temporary and copied with 16-byte loads of 8-byte stores\n" +
+		"\t\t\t\t// (store-forwarding stalls, about 6 % of the 1-tile clip in perf annotate).\n"
+	return []Patch{
+		{"\tvar mv, refMv, nearNearest [2]vp9dec.MV\n", "\tvar refMv, nearNearest [2]vp9dec.MV\n"},
+		{"\tif vp9dec.AssignMv(mi.Mode, &mv, &refMv, &nearNearest,\n",
+			"\t// AssignMv writes the 4-byte vectors straight into mi.Mv: filling a local pair and copying it\n" +
+				"\t// with one 8-byte load right after cannot be store-forwarded (perf annotate: a fifth of\n" +
+				"\t// this function's time sat on that copy).\n" +
+				"\tmi.Mv = [2]vp9dec.MV{}\n" +
+				"\tif vp9dec.AssignMv(mi.Mode, &mi.Mv, &refMv, &nearNearest,\n"},
+		{"\t\t\td.countVP9NewMv(mv[ref], refMv[ref])\n", "\t\t\td.countVP9NewMv(mi.Mv[ref], refMv[ref])\n"},
+		{"\tmi.Mv = mv\n\treturn true\n", "\treturn true\n"},
+		paramsLiteralPatch("\t\t\t\t", stall, common("len(dst) / dstStride", "len(src) / srcStride", false, true, false)),
+		paramsLiteralPatch("\t\t\t", "", common("dstRows", "srcRows", true, true, true)),
+		paramsLiteralPatch("\t\t", "", common("dstRows", "srcRows", true, false, true)),
+	}
+}
+
+func vp9HeaderPatches() []Patch {
+	return []Patch{
+		{"import (\n\t\"errors\"\n\t\"github.com/thesyncim/govpx/internal/vp9/common\"\n)",
+			"import (\n\t\"encoding/binary\"\n\t\"errors\"\n\n\t\"github.com/thesyncim/govpx/internal/vp9/common\"\n)"},
+		{"\tvar signBias [MaxRefFrames]uint8\n\tfor i := range common.RefsPerFrame {\n\t\tsignBias[LastFrame+i] = hdr.InterRef.SignBias[i]\n\t}\n",
+			"\t// Built as one 32-bit store: byte stores followed by the 4-byte reload of the returned array\n" +
+				"\t// cannot be forwarded and stalled every inter block (perf annotate, 2 % of the 1-tile clip).\n" +
+				"\tconst _ = uint(MaxRefFrames - 4) // the word below holds exactly four bytes\n" +
+				"\tconst _ = uint(4 - MaxRefFrames) // (both directions: MaxRefFrames == 4)\n" +
+				"\tconst _ = uint(LastFrame - 1)    // slot 0 is intra, slots 1 to 3 are the references\n" +
+				"\tconst _ = uint(1 - LastFrame)    // (LastFrame == 1)\n" +
+				"\tconst _ = uint(common.RefsPerFrame - 3)\n" +
+				"\tconst _ = uint(3 - common.RefsPerFrame)\n" +
+				"\tsb := &hdr.InterRef.SignBias\n" +
+				"\tword := uint32(sb[0])<<8 | uint32(sb[1])<<16 | uint32(sb[2])<<24\n" +
+				"\tvar signBias [MaxRefFrames]uint8\n" +
+				"\tbinary.LittleEndian.PutUint32(signBias[:], word)\n"},
+	}
+}
+
+// pixelMaddPatches try the VPMADDUBSW horizontal 8-tap kernels (internal/pixel/filter_madd_avx2.go,
+// which is not generated) before the existing kernels, and give arm64 the stub the call needs.
+func pixelMaddPatches() (arm64, wide, narrow []Patch) {
+	try := func(fn string) string {
+		return "\tif step == 1 && " + fn + "(src, ss, dst, ds, w, h, taps) {\n\t\treturn true\n\t}\n"
+	}
+	const mode = "\tmode := narrow8Mode(taps)\n"
+	arm64 = []Patch{{"// filterWide8 implements ARM64 NEON 8-tap and 2-tap subpixel convolution using\n",
+		"// filterHorizMadd8 is the amd64 VPMADDUBSW kernel; arm64 has no counterpart.\n" +
+			"func filterHorizMadd8(src []byte, ss int, dst []byte, ds, w, h int, taps []int16) bool {\n\treturn false\n}\n\n" +
+			"// filterWide8 implements ARM64 NEON 8-tap and 2-tap subpixel convolution using\n"}}
+	wide = []Patch{{mode, try("filterHorizMadd") + mode}}
+	narrow = []Patch{{mode, try("filterHorizMadd8") + mode}}
+	return
+}
