@@ -18,14 +18,23 @@ import (
 )
 
 func BilinearPredict4x4(src []byte, srcStride int, xoffset int, yoffset int, dst []byte, dstStride int) {
+	if bilinearKernel(src, srcStride, xoffset, yoffset, dst, dstStride, 4, 4) {
+		return
+	}
 	bilinearPredict(src, srcStride, xoffset, yoffset, dst, dstStride, 4, 4)
 }
 
 func BilinearPredict8x4(src []byte, srcStride int, xoffset int, yoffset int, dst []byte, dstStride int) {
+	if bilinearKernel(src, srcStride, xoffset, yoffset, dst, dstStride, 8, 4) {
+		return
+	}
 	bilinearPredict(src, srcStride, xoffset, yoffset, dst, dstStride, 8, 4)
 }
 
 func BilinearPredict8x8(src []byte, srcStride int, xoffset int, yoffset int, dst []byte, dstStride int) {
+	if bilinearKernel(src, srcStride, xoffset, yoffset, dst, dstStride, 8, 8) {
+		return
+	}
 	if bilinearPredict8x8Maybe(src, srcStride, xoffset, yoffset, dst, dstStride) {
 		return
 	}
@@ -39,6 +48,10 @@ func BilinearPredict8x8Pair(
 	dst0 []byte, dst0Stride int,
 	dst1 []byte, dst1Stride int,
 ) {
+	if bilinearKernel(src0, src0Stride, xoffset, yoffset, dst0, dst0Stride, 8, 8) &&
+		bilinearKernel(src1, src1Stride, xoffset, yoffset, dst1, dst1Stride, 8, 8) {
+		return
+	}
 	h := tables.BilinearFilters[xoffset]
 	v := tables.BilinearFilters[yoffset]
 	if pixel.FilterBilinear2DPair8x8(src0, src0Stride, src1, src1Stride, dst0, dst0Stride, dst1, dst1Stride,
@@ -50,6 +63,9 @@ func BilinearPredict8x8Pair(
 }
 
 func BilinearPredict16x16(src []byte, srcStride int, xoffset int, yoffset int, dst []byte, dstStride int) {
+	if bilinearKernel(src, srcStride, xoffset, yoffset, dst, dstStride, 16, 16) {
+		return
+	}
 	if bilinearPredict16x16Maybe(src, srcStride, xoffset, yoffset, dst, dstStride) {
 		return
 	}
@@ -60,6 +76,9 @@ func BilinearPredict16x16(src []byte, srcStride int, xoffset int, yoffset int, d
 // prediction origin so the six filter taps are addressable with positive
 // indexes.
 func SixTapPredict4x4(src []byte, srcStride int, xoffset int, yoffset int, dst []byte, dstStride int) {
+	if sixTapKernel(src, srcStride, xoffset, yoffset, dst, dstStride, 4, 4) {
+		return
+	}
 	if xoffset|yoffset == 0 {
 		copyCentralBlock(src, srcStride, dst, dstStride, 4, 4)
 		return
@@ -71,6 +90,9 @@ func SixTapPredict4x4(src []byte, srcStride int, xoffset int, yoffset int, dst [
 }
 
 func SixTapPredict8x4(src []byte, srcStride int, xoffset int, yoffset int, dst []byte, dstStride int) {
+	if sixTapKernel(src, srcStride, xoffset, yoffset, dst, dstStride, 8, 4) {
+		return
+	}
 	if xoffset|yoffset == 0 {
 		copyCentralBlock(src, srcStride, dst, dstStride, 8, 4)
 		return
@@ -82,6 +104,9 @@ func SixTapPredict8x4(src []byte, srcStride int, xoffset int, yoffset int, dst [
 }
 
 func SixTapPredict8x8(src []byte, srcStride int, xoffset int, yoffset int, dst []byte, dstStride int) {
+	if sixTapKernel(src, srcStride, xoffset, yoffset, dst, dstStride, 8, 8) {
+		return
+	}
 	if xoffset|yoffset == 0 {
 		copyCentralBlock(src, srcStride, dst, dstStride, 8, 8)
 		return
@@ -99,6 +124,10 @@ func SixTapPredict8x8Pair(
 	dst0 []byte, dst0Stride int,
 	dst1 []byte, dst1Stride int,
 ) {
+	if sixTapKernel(src0, src0Stride, xoffset, yoffset, dst0, dst0Stride, 8, 8) &&
+		sixTapKernel(src1, src1Stride, xoffset, yoffset, dst1, dst1Stride, 8, 8) {
+		return
+	}
 	if xoffset|yoffset == 0 {
 		copyCentralBlock(src0, src0Stride, dst0, dst0Stride, 8, 8)
 		copyCentralBlock(src1, src1Stride, dst1, dst1Stride, 8, 8)
@@ -112,6 +141,9 @@ func SixTapPredict8x8Pair(
 }
 
 func SixTapPredict16x16(src []byte, srcStride int, xoffset int, yoffset int, dst []byte, dstStride int) {
+	if sixTapKernel(src, srcStride, xoffset, yoffset, dst, dstStride, 16, 16) {
+		return
+	}
 	if xoffset|yoffset == 0 {
 		copyCentralBlock(src, srcStride, dst, dstStride, 16, 16)
 		return

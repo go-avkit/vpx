@@ -15,6 +15,9 @@ import "github.com/go-avkit/vpx/internal/pixel"
 // Pure-Go fallback for VP8 loop-filter apply paths (libvpx v1.16.0 baseline).
 
 func loopFilterHorizontalEdgeDispatch(s []byte, stride int, blimit, limit, thresh byte, count int) {
+	if lfKernelInnerH(s, stride, blimit, limit, thresh, count) {
+		return
+	}
 	if pixel.LoopFilter(s, 4*stride, stride, 1, count*8, int(blimit), int(limit), int(thresh), 4) {
 		return
 	}
@@ -23,6 +26,9 @@ func loopFilterHorizontalEdgeDispatch(s []byte, stride int, blimit, limit, thres
 }
 
 func loopFilterHorizontalEdgesYDispatch(s []byte, stride int, blimit, limit, thresh byte) {
+	if lfKernelInnerEdgesYH(s, stride, blimit, limit, thresh) {
+		return
+	}
 	if pixel.LoopFilterInternal16(s, stride, 1, int(blimit), int(limit), int(thresh)) {
 		return
 	}
@@ -32,6 +38,9 @@ func loopFilterHorizontalEdgesYDispatch(s []byte, stride int, blimit, limit, thr
 }
 
 func loopFilterVerticalEdgeDispatch(s []byte, stride int, blimit, limit, thresh byte, count int) {
+	if lfKernelInnerV(s, stride, blimit, limit, thresh, count) {
+		return
+	}
 	if pixel.LoopFilter(s, 4*1, 1, stride, count*8, int(blimit), int(limit), int(thresh), 4) {
 		return
 	}
@@ -40,6 +49,9 @@ func loopFilterVerticalEdgeDispatch(s []byte, stride int, blimit, limit, thresh 
 }
 
 func loopFilterVerticalEdgesYDispatch(s []byte, stride int, blimit, limit, thresh byte) {
+	if lfKernelInnerEdgesYV(s, stride, blimit, limit, thresh) {
+		return
+	}
 	if pixel.LoopFilterInternal16(s, 1, stride, int(blimit), int(limit), int(thresh)) {
 		return
 	}
@@ -49,6 +61,9 @@ func loopFilterVerticalEdgesYDispatch(s []byte, stride int, blimit, limit, thres
 }
 
 func loopFilterHorizontalEdgeUVDispatch(u []byte, v []byte, stride int, blimit, limit, thresh byte) {
+	if lfKernelInnerUVH(u, v, stride, blimit, limit, thresh) {
+		return
+	}
 	if pixel.LoopFilterUV8(u, v, stride, 1, int(blimit), int(limit), int(thresh), 4) {
 		return
 	}
@@ -57,6 +72,9 @@ func loopFilterHorizontalEdgeUVDispatch(u []byte, v []byte, stride int, blimit, 
 }
 
 func loopFilterVerticalEdgeUVDispatch(u []byte, v []byte, stride int, blimit, limit, thresh byte) {
+	if lfKernelInnerUVV(u, v, stride, blimit, limit, thresh) {
+		return
+	}
 	if pixel.LoopFilterUV8(u, v, 1, stride, int(blimit), int(limit), int(thresh), 4) {
 		return
 	}
@@ -65,6 +83,9 @@ func loopFilterVerticalEdgeUVDispatch(u []byte, v []byte, stride int, blimit, li
 }
 
 func mbLoopFilterHorizontalEdgeDispatch(s []byte, stride int, blimit, limit, thresh byte, count int) {
+	if lfKernelMBH(s, stride, blimit, limit, thresh, count) {
+		return
+	}
 	if pixel.LoopFilter(s, 4*stride, stride, 1, count*8, int(blimit), int(limit), int(thresh), 6) {
 		return
 	}
@@ -73,6 +94,9 @@ func mbLoopFilterHorizontalEdgeDispatch(s []byte, stride int, blimit, limit, thr
 }
 
 func mbLoopFilterVerticalEdgeDispatch(s []byte, stride int, blimit, limit, thresh byte, count int) {
+	if lfKernelMBV(s, stride, blimit, limit, thresh, count) {
+		return
+	}
 	if pixel.LoopFilter(s, 4*1, 1, stride, count*8, int(blimit), int(limit), int(thresh), 6) {
 		return
 	}
@@ -81,6 +105,9 @@ func mbLoopFilterVerticalEdgeDispatch(s []byte, stride int, blimit, limit, thres
 }
 
 func mbLoopFilterHorizontalEdgeUVDispatch(u []byte, v []byte, stride int, blimit, limit, thresh byte) {
+	if lfKernelMBUVH(u, v, stride, blimit, limit, thresh) {
+		return
+	}
 	if pixel.LoopFilterUV8(u, v, stride, 1, int(blimit), int(limit), int(thresh), 6) {
 		return
 	}
@@ -89,6 +116,9 @@ func mbLoopFilterHorizontalEdgeUVDispatch(u []byte, v []byte, stride int, blimit
 }
 
 func mbLoopFilterVerticalEdgeUVDispatch(u []byte, v []byte, stride int, blimit, limit, thresh byte) {
+	if lfKernelMBUVV(u, v, stride, blimit, limit, thresh) {
+		return
+	}
 	if pixel.LoopFilterUV8(u, v, 1, stride, int(blimit), int(limit), int(thresh), 6) {
 		return
 	}
@@ -97,6 +127,9 @@ func mbLoopFilterVerticalEdgeUVDispatch(u []byte, v []byte, stride int, blimit, 
 }
 
 func loopFilterSimpleHorizontalEdgeDispatch(s []byte, stride int, blimit byte) {
+	if lfKernelSimpleH(s, stride, blimit) {
+		return
+	}
 	if pixel.LoopFilterSimpleHorizontal16(s, stride, blimit) {
 		return
 	}
@@ -108,6 +141,9 @@ func loopFilterSimpleHorizontalEdgeDispatch(s []byte, stride int, blimit byte) {
 }
 
 func loopFilterSimpleVerticalEdgeDispatch(s []byte, stride int, blimit byte) {
+	if lfKernelSimpleV(s, stride, blimit) {
+		return
+	}
 	if pixel.LoopFilterSimpleVertical16(s, stride, blimit) {
 		return
 	}

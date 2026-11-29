@@ -425,6 +425,68 @@ var Patches = map[string][]Patch{
 	"internal/vp9/dsp/loopfilter_thr.go": lfKernelPatches(),
 	// The step-16 8-tap convolutions of the amd64 port come from the same module.
 	"internal/vp9/dsp/convolve.go": convKernelPatches(),
+	// The VP8 loop filters and sub-pixel predictors of the amd64 port come from the same module.
+	"internal/vp8/dsp/loopfilter_dispatch_other.go": vp8LFKernelPatches(),
+	"internal/vp8/dsp/subpixel.go":                  vp8MCKernelPatches(),
+}
+
+// vp8LFKernelPatches makes the twelve VP8 loop-filter dispatch functions try
+// the AVX2 kernels of go-videodsp/kernels first (internal/vp8/dsp/kernels_*.go),
+// keeping the code they had as the fallback.
+func vp8LFKernelPatches() []Patch {
+	const (
+		edge  = "(s []byte, stride int, blimit, limit, thresh byte, count int) {\n"
+		edges = "(s []byte, stride int, blimit, limit, thresh byte) {\n"
+		uv    = "(u []byte, v []byte, stride int, blimit, limit, thresh byte) {\n"
+		simp  = "(s []byte, stride int, blimit byte) {\n"
+	)
+	add := func(fn, sig, kernel, args string) Patch {
+		old := "func " + fn + "Dispatch" + sig
+		return Patch{old, old + "\tif " + kernel + "(" + args + ") {\n\t\treturn\n\t}\n"}
+	}
+	return []Patch{
+		add("loopFilterHorizontalEdge", edge, "lfKernelInnerH", "s, stride, blimit, limit, thresh, count"),
+		add("loopFilterHorizontalEdgesY", edges, "lfKernelInnerEdgesYH", "s, stride, blimit, limit, thresh"),
+		add("loopFilterVerticalEdge", edge, "lfKernelInnerV", "s, stride, blimit, limit, thresh, count"),
+		add("loopFilterVerticalEdgesY", edges, "lfKernelInnerEdgesYV", "s, stride, blimit, limit, thresh"),
+		add("loopFilterHorizontalEdgeUV", uv, "lfKernelInnerUVH", "u, v, stride, blimit, limit, thresh"),
+		add("loopFilterVerticalEdgeUV", uv, "lfKernelInnerUVV", "u, v, stride, blimit, limit, thresh"),
+		add("mbLoopFilterHorizontalEdge", edge, "lfKernelMBH", "s, stride, blimit, limit, thresh, count"),
+		add("mbLoopFilterVerticalEdge", edge, "lfKernelMBV", "s, stride, blimit, limit, thresh, count"),
+		add("mbLoopFilterHorizontalEdgeUV", uv, "lfKernelMBUVH", "u, v, stride, blimit, limit, thresh"),
+		add("mbLoopFilterVerticalEdgeUV", uv, "lfKernelMBUVV", "u, v, stride, blimit, limit, thresh"),
+		add("loopFilterSimpleHorizontalEdge", simp, "lfKernelSimpleH", "s, stride, blimit"),
+		add("loopFilterSimpleVerticalEdge", simp, "lfKernelSimpleV", "s, stride, blimit"),
+	}
+}
+
+// vp8MCKernelPatches makes the exported six-tap and bilinear predictors try
+// the AVX2 kernels of go-videodsp/kernels first, keeping the code they had as
+// the fallback.
+func vp8MCKernelPatches() []Patch {
+	const sig = "(src []byte, srcStride int, xoffset int, yoffset int, dst []byte, dstStride int) {\n"
+	one := func(fn, kernel string, w, h int) Patch {
+		old := "func " + fn + sig
+		call := fmt.Sprintf("\tif %s(src, srcStride, xoffset, yoffset, dst, dstStride, %d, %d) {\n\t\treturn\n\t}\n", kernel, w, h)
+		return Patch{old, old + call}
+	}
+	pair := func(old, kernel string) Patch {
+		call := "\tif " + kernel + "(src0, src0Stride, xoffset, yoffset, dst0, dst0Stride, 8, 8) &&\n\t\t" +
+			kernel + "(src1, src1Stride, xoffset, yoffset, dst1, dst1Stride, 8, 8) {\n\t\treturn\n\t}\n"
+		return Patch{old, call + old}
+	}
+	return []Patch{
+		one("BilinearPredict4x4", "bilinearKernel", 4, 4),
+		one("BilinearPredict8x4", "bilinearKernel", 8, 4),
+		one("BilinearPredict8x8", "bilinearKernel", 8, 8),
+		one("BilinearPredict16x16", "bilinearKernel", 16, 16),
+		one("SixTapPredict4x4", "sixTapKernel", 4, 4),
+		one("SixTapPredict8x4", "sixTapKernel", 8, 4),
+		one("SixTapPredict8x8", "sixTapKernel", 8, 8),
+		one("SixTapPredict16x16", "sixTapKernel", 16, 16),
+		pair("\th := tables.BilinearFilters[xoffset]\n\tv := tables.BilinearFilters[yoffset]\n\tif pixel.FilterBilinear2DPair8x8(", "bilinearKernel"),
+		pair("\tif xoffset|yoffset == 0 {\n\t\tcopyCentralBlock(src0, src0Stride,", "sixTapKernel"),
+	}
 }
 
 // convKernelPatches makes the four one-direction convolutions try the AVX2
