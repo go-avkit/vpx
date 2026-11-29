@@ -1,0 +1,82 @@
+# To display the perf.data header info, please use --header/--header-only options.
+#
+#
+# Total Lost Samples: 0
+#
+# Samples: 2K of event 'cycles:Pu'
+# Event count (approx.): 3676092437
+#
+# Overhead  Shared Object         Symbol                                                              
+# ........  ....................  ....................................................................
+#
+    14.80%  vpxdec                [.] vp8_decode_mb_tokens
+     8.47%  vpxdec                [.] GetCoeffs.constprop.0
+     7.93%  vpxdec                [.] vp8_decode_mode_mvs
+     5.75%  vpxdec                [.] vp8_mbloop_filter_vertical_edge_sse2
+     5.48%  vpxdec                [.] vp8_mbloop_filter_horizontal_edge_uv_sse2
+     4.63%  vpxdec                [.] vp8_filter_block1d16_v6_ssse3.vp8_filter_block1d16_v6_ssse3_loop
+     4.63%  vpxdec                [.] vp8_loop_filter_bv_y_sse2
+     4.50%  vpxdec                [.] vp8_mbloop_filter_vertical_edge_uv_sse2
+     4.06%  vpxdec                [.] read_mvcomponent
+     3.72%  vpxdec                [.] vp8_mbloop_filter_horizontal_edge_sse2
+     3.60%  vpxdec                [.] vp8_idct_dequant_0_2x_sse2
+     2.47%  vpxdec                [.] vp8_filter_block1d16_h6_ssse3.filter_block1d16_h6_rowloop_ssse3
+     2.30%  vpxdec                [.] vp8_filter_block1d8_h6_ssse3.filter_block1d8_h6_rowloop_ssse3
+     2.20%  vpxdec                [.] vp8_short_inv_walsh4x4_sse2
+     1.99%  vpxdec                [.] vp8_decode_frame
+     1.83%  vpxdec                [.] vp8_build_inter16x16_predictors_mb
+     1.58%  vpxdec                [.] vp8_loop_filter_vertical_edge_uv_sse2
+     1.46%  vpxdec                [.] vp8_loop_filter_horizontal_edge_uv_sse2
+     1.25%  vpxdec                [.] vp8_build_intra_predictors_mby_s
+     1.25%  vpxdec                [.] vp8_filter_block1d8_h6_ssse3
+     1.21%  vpxdec                [.] vp8_filter_block1d8_v6_ssse3.vp8_filter_block1d8_v6_ssse3_loop
+     1.17%  vpxdec                [.] vp8dx_bool_decoder_fill
+     1.10%  vpxdec                [.] vp8_filter_block1d16_h6_ssse3
+     1.06%  vpxdec                [.] vp8_filter_block1d8_h4_ssse3.filter_block1d8_h4_rowloop_ssse3
+     0.96%  vpxdec                [.] vp8_copy_mem16x16_sse2
+     0.91%  vpxdec                [.] vp8_filter_block1d8_v6_ssse3.vp8_filter_block1d8_v4_ssse3_loop
+     0.84%  vpxdec                [.] vp8_loop_filter_mbh_sse2
+     0.76%  vpxdec                [.] vp8_loop_filter_bh_y_sse2
+     0.70%  vpxdec                [.] vp8_loop_filter_bv_sse2
+     0.62%  vpxdec                [.] vp8_build_inter_predictors_mb
+     0.55%  vpxdec                [.] vp8_sixtap_predict16x16_ssse3
+     0.52%  vpxdec                [.] vp8_build_intra_predictors_mbuv_s
+     0.40%  vpxdec                [.] vpx_ve_predictor_4x4_c
+     0.37%  vpxdec                [.] vp8_filter_block1d8_v6_ssse3
+     0.37%  vpxdec                [.] vp8_sixtap_predict8x8_ssse3
+     0.36%  vpxdec                [.] vpx_tm_predictor_4x4_sse2
+     0.33%  vpxdec                [.] vp8_filter_block1d16_v6_ssse3
+     0.29%  vpxdec                [.] vp8_loop_filter_mbv_sse2
+     0.29%  vpxdec                [.] vp8_reset_mb_tokens_context
+     0.29%  vpxdec                [.] vp8_idct_dequant_full_2x_sse2
+     0.26%  libc.so.6             [.] __memset_avx512_unaligned_erms
+     0.26%  vpxdec                [.] vp8_loop_filter_row_normal
+     0.26%  vpxdec                [.] vp8_dequantize_b_impl_mmx
+     0.22%  vpxdec                [.] vp8_copy_mem8x8_mmx
+     0.22%  vpxdec                [.] vp8_dequant_idct_add_y_block_sse2
+     0.18%  vpxdec                [.] vpx_dc_predictor_8x8_sse2
+     0.18%  vpxdec                [.] vpx_dc_predictor_16x16_sse2
+     0.18%  vpxdec                [.] vp8_filter_block1d8_v6_ssse3.vp8_filter_block1d8_v4_ssse3
+     0.18%  vpxdec                [.] yv12_extend_frame_left_right_c
+     0.15%  vpxdec                [.] vp8_intra4x4_predict
+     0.15%  vpxdec                [.] vp8_filter_block1d8_h4_ssse3
+     0.11%  vpxdec                [.] vpx_h_predictor_8x8_sse2.loop
+     0.11%  vpxdec                [.] vp8_short_inv_walsh4x4_1_c
+     0.11%  vpxdec                [.] vp8_dequant_idct_add_mmx
+     0.07%  vpxdec                [.] vpx_dc_left_predictor_16x16_sse2
+     0.07%  libc.so.6             [.] __memmove_avx512_unaligned_erms
+     0.07%  vpxdec                [.] vpx_tm_predictor_8x8_sse2.loop
+     0.06%  [unknown]             [k] 0xffffffff92a59134
+     0.04%  vpxdec                [.] vpx_he_predictor_4x4_c
+     0.04%  vpxdec                [.] vp8_dc_only_idct_add_mmx
+     0.04%  vpxdec                [.] vp8_extend_mb_row
+     0.01%  ld-linux-x86-64.so.2  [.] _dl_relocate_object
+     0.00%  ld-linux-x86-64.so.2  [.] handle_amd
+     0.00%  [unknown]             [k] 0xffffffff92c00bb9
+     0.00%  ld-linux-x86-64.so.2  [.] _dl_start
+     0.00%  [unknown]             [k] 0xffffffff92c00ba0
+
+
+#
+# (Cannot load tips.txt file, please install perf!)
+#

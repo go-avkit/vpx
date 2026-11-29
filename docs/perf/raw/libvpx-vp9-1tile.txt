@@ -1,0 +1,98 @@
+# To display the perf.data header info, please use --header/--header-only options.
+#
+#
+# Total Lost Samples: 0
+#
+# Samples: 3K of event 'cycles:Pu'
+# Event count (approx.): 4157961576
+#
+# Overhead  Shared Object         Symbol                                 
+# ........  ....................  .......................................
+#
+    14.28%  vpxdec                [.] vp9_read_mode_info
+    10.64%  vpxdec                [.] decode_coefs
+     9.94%  vpxdec                [.] vpx_convolve8_horiz_avx2
+     9.16%  vpxdec                [.] vpx_convolve8_vert_avx2
+     8.98%  vpxdec                [.] vpx_lpf_horizontal_16_dual_avx2
+     6.91%  vpxdec                [.] vpx_lpf_horizontal_8_dual_sse2
+     4.62%  vpxdec                [.] read_partition
+     4.36%  vpxdec                [.] vpx_lpf_vertical_16_dual_sse2
+     3.51%  vpxdec                [.] read_mv_component
+     2.51%  vpxdec                [.] set_offsets
+     2.35%  vpxdec                [.] dec_build_inter_predictors_sb
+     1.89%  vpxdec                [.] vpx_convolve8_avx2
+     1.63%  vpxdec                [.] dec_find_mv_refs
+     1.33%  vpxdec                [.] decode_block
+     1.20%  vpxdec                [.] vp9_decode_block_tokens
+     1.17%  vpxdec                [.] vp9_build_mask
+     1.07%  vpxdec                [.] vpx_lpf_vertical_8_dual_sse2
+     1.04%  libc.so.6             [.] __memset_avx512_unaligned_erms
+     0.91%  libc.so.6             [.] __memmove_avx512_unaligned_erms
+     0.85%  vpxdec                [.] vpx_lpf_horizontal_8_sse2
+     0.82%  vpxdec                [.] filter_selectively_horiz
+     0.81%  vpxdec                [.] vp9_setup_dst_planes
+     0.72%  vpxdec                [.] build_mc_border
+     0.68%  vpxdec                [.] vp9_setup_pre_planes
+     0.59%  vpxdec                [.] decode_partition
+     0.46%  vpxdec                [.] vp9_filter_block_plane_ss11
+     0.46%  vpxdec                [.] vp9_predict_intra_block
+     0.46%  vpxdec                [.] filter_selectively_vert_row2
+     0.39%  vpxdec                [.] vpx_dc_predictor_4x4_sse2
+     0.39%  vpxdec                [.] vpx_lpf_vertical_4_sse2
+     0.39%  vpxdec                [.] vpx_idct16x16_10_add_sse2
+     0.33%  vpxdec                [.] vp9_filter_block_plane_ss00
+     0.33%  vpxdec                [.] idct16_8col
+     0.33%  vpxdec                [.] vpx_idct8x8_12_add_ssse3
+     0.28%  vpxdec                [.] idct4_sse2
+     0.26%  vpxdec                [.] vpx_idct32x32_34_add_ssse3
+     0.26%  vpxdec                [.] idct32_34_8x32_ssse3
+     0.23%  vpxdec                [.] vpx_lpf_vertical_4_dual_sse2
+     0.20%  vpxdec                [.] vpx_dc_predictor_8x8_sse2
+     0.20%  vpxdec                [.] vp9_diff_update_prob
+     0.20%  vpxdec                [.] vpx_idct8_sse2
+     0.20%  vpxdec                [.] vpx_reader_fill
+     0.19%  vpxdec                [.] vpx_lpf_vertical_8_sse2
+     0.16%  vpxdec                [.] vpx_lpf_horizontal_4_sse2
+     0.16%  vpxdec                [.] vpx_idct16x16_38_add_sse2
+     0.16%  vpxdec                [.] inverse_transform_block_inter
+     0.13%  vpxdec                [.] vpx_convolve_copy_sse2.loop32
+     0.13%  vpxdec                [.] vp9_adjust_mask
+     0.13%  vpxdec                [.] vp9_get_pred_context_single_ref_p1
+     0.13%  vpxdec                [.] memset@plt
+     0.13%  vpxdec                [.] decode_tiles
+     0.10%  vpxdec                [.] vpx_lpf_horizontal_4_dual_sse2
+     0.09%  vpxdec                [.] vpx_h_predictor_4x4_sse2
+     0.07%  vpxdec                [.] vpx_tm_predictor_4x4_sse2
+     0.07%  vpxdec                [.] vpx_d45_predictor_8x8_sse2
+     0.07%  vpxdec                [.] vpx_iadst16_8col_sse2
+     0.07%  vpxdec                [.] vpx_idct8x8_1_add_sse2
+     0.07%  vpxdec                [.] vpx_idct4x4_16_add_sse2
+     0.07%  vpxdec                [.] vpx_convolve_copy_sse2.loop64
+     0.07%  vpxdec                [.] iadst8_sse2
+     0.07%  vpxdec                [.] vpx_idct4x4_1_add_sse2
+     0.07%  vpxdec                [.] vpx_idct32x32_1024_add_avx2
+     0.07%  vpxdec                [.] vpx_idct8x8_64_add_sse2
+     0.06%  vpxdec                [.] transpose_16bit_16x16_avx2
+     0.04%  [unknown]             [k] 0xffffffff92a59134
+     0.03%  vpxdec                [.] vpx_d45_predictor_4x4_sse2
+     0.03%  vpxdec                [.] vp9_iht8x8_64_add_sse2
+     0.03%  vpxdec                [.] vpx_tm_predictor_8x8_sse2
+     0.03%  vpxdec                [.] memcpy@plt
+     0.03%  vpxdec                [.] vpx_idct16x16_256_add_avx2
+     0.03%  libc.so.6             [.] _IO_file_underflow@@GLIBC_2.2.5
+     0.03%  vpxdec                [.] idct32_1024_16x32
+     0.03%  vpxdec                [.] read_intra_mode_y.isra.0
+     0.03%  vpxdec                [.] sync
+     0.03%  vpxdec                [.] vpx_convolve_copy_sse2.loop8
+     0.03%  vpxdec                [.] vp9_iht16x16_add
+     0.03%  vpxdec                [.] loop_filter_rows
+     0.03%  libc.so.6             [.] __memmove_chk_avx512_unaligned_erms
+     0.01%  ld-linux-x86-64.so.2  [.] check_match
+     0.00%  ld-linux-x86-64.so.2  [.] init_cpu_features.constprop.0
+     0.00%  ld-linux-x86-64.so.2  [.] _dl_start
+     0.00%  [unknown]             [k] 0xffffffff92c00ba0
+
+
+#
+# (Cannot load tips.txt file, please install perf!)
+#

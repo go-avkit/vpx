@@ -58,14 +58,14 @@ type rule struct {
 // taps, so they belong to inter prediction, and the loadLF/storeLF/transpose helpers belong to the
 // loop filter).
 var Groups = []rule{
-	{CopyAlloc, regexp.MustCompile(`^runtime\.|pixel\.(CopyBlock|ExtendPlaneBorder|FillBlock|slicesOverlapExact)|dsp\.(Copy16x16|Copy8x8)|decode\.\(\*Decoder\)\.vpx|codec\.\(\*VP[89]Decoder\)\.finishFrame`)},
-	{LoopFilter, regexp.MustCompile(`(?i)loopfilter|lpf|loadLF|storeLF|loadEdge|storeEdge|loadFarEdge|transposeBytes8|Transpose8|flatFilter|vp9FilterSelectively|vp9FilterLoop`)},
-	{InterPred, regexp.MustCompile(`pixel\.(filter(Wide8|Narrow8|SixNarrow8|FourNarrow8|VerticalSix8|VerticalFour8|VerticalRowsAllowed)|Filter|narrow8Mode)$|reconstructVP9InterPredict|InterPredictor|(?i:sixTapPredict)|(?i:convolve)|reconstructWholeMVInter|reconstructInterFrameGridRow|decodeInterMacroblockAt`)},
+	{CopyAlloc, regexp.MustCompile(`^runtime\.|pixel\.(CopyBlock|ExtendPlaneBorder|FillBlock|slicesOverlapExact)|dsp\.(Copy16x16|Copy8x8)|decode\.\(\*Decoder\)\.vpx|codec\.\(\*VP[89]Decoder\)\.finishFrame|^__mem(set|move|cpy)|^vp8_copy_mem|^vpx_convolve_copy|^vp9_setup_(dst|pre)_planes`)},
+	{LoopFilter, regexp.MustCompile(`(?i)loopfilter|lpf|loop_filter|filter_selectively|filter_block_plane|vp9_(build|adjust)_mask|loadLF|storeLF|loadEdge|storeEdge|loadFarEdge|transposeBytes8|Transpose8|flatFilter|vp9FilterSelectively|vp9FilterLoop`)},
+	{InterPred, regexp.MustCompile(`pixel\.(filter(Wide8|Narrow8|SixNarrow8|FourNarrow8|VerticalSix8|VerticalFour8|VerticalRowsAllowed)|Filter|narrow8Mode)$|reconstructVP9InterPredict|InterPredictor|(?i:sixTapPredict)|(?i:convolve)|^vp8_filter_block1d|^vp8_sixtap|^vp8_build_inter|dec_build_inter_predictors|^build_mc_border|reconstructWholeMVInter|reconstructInterFrameGridRow|decodeInterMacroblockAt`)},
 	{Intra, regexp.MustCompile(`reconstructVP9IntraPredict|BuildIntraPredictor|buildAbove|buildLeft|topLeftSample|intraDC|dcPredictor|TMPredict|pixel\.Sum$`)},
 	{ITX, regexp.MustCompile(`(?i)inverse|idct|iadst|walsh|dequantInverse|transformMacroblockTokens`)},
 	{ReconAdd, regexp.MustCompile(`pixel\.(AddConstant|DCPair)|dequantIDCTAdd`)},
-	{ModesMV, regexp.MustCompile(`ReadVP8MVComponent|ReadVP8InterRefFrame|FindNearMotionVectors|FindInterMvRefs|vp9FindInterMvRefs|readVP9Inter(Block|Mode)|readVP9IntraModeBlock|readVP9IntraBlockModeInfo|ReadIntraBlockModeInfo|readVP9SwitchableInterp|readVP9TxSize|storeVP9CurrentFrameMvs|readMvComponent|decoder\.ReadMv|AssignMv|LowerMvPrecision|ClampMv|ReadInterPredictionMode|DecodeInterModeGrid|InterModeContextIdx|ReadPartition|UpdatePartitionContext|ResetSkipContext|GetIntraInterContext|fillVP9DecoderMiGrid|parseVP9InterModeTile`)},
-	{BoolTokens, regexp.MustCompile(`boolcoder\.|DecodeCoefs|decodeCoefs|bitstream\.\(\*Reader\)|readVP9ResidueBlock|readVP9InterResiduePlane|DecodeTokenGrid|consumeVP9FirstEOB|vpxReadNoFill|readUnary3|ReadTree`)},
+	{ModesMV, regexp.MustCompile(`ReadVP8MVComponent|ReadVP8InterRefFrame|FindNearMotionVectors|FindInterMvRefs|vp9FindInterMvRefs|readVP9Inter(Block|Mode)|readVP9IntraModeBlock|readVP9IntraBlockModeInfo|ReadIntraBlockModeInfo|readVP9SwitchableInterp|readVP9TxSize|storeVP9CurrentFrameMvs|readMvComponent|decoder\.ReadMv|AssignMv|LowerMvPrecision|ClampMv|ReadInterPredictionMode|DecodeInterModeGrid|InterModeContextIdx|ReadPartition|UpdatePartitionContext|ResetSkipContext|GetIntraInterContext|fillVP9DecoderMiGrid|parseVP9InterModeTile|^vp9_read_mode_info|^read_partition|^read_mv(_)?component|^dec_find_mv_refs|^vp8_decode_mode_mvs|^set_offsets|^decode_(block|partition)$`)},
+	{BoolTokens, regexp.MustCompile(`boolcoder\.|DecodeCoefs|decodeCoefs|bitstream\.\(\*Reader\)|readVP9ResidueBlock|readVP9InterResiduePlane|DecodeTokenGrid|consumeVP9FirstEOB|vpxReadNoFill|readUnary3|ReadTree|^decode_coefs|^vp[89]_decode_(mb_)?tokens|^vp9_decode_block_tokens|^GetCoeffs|bool_decoder_fill|^vpx_reader_fill`)},
 }
 
 // Classify returns the stage of a function name.
