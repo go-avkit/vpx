@@ -990,32 +990,34 @@ func (d *VP9Decoder) reconstructVP9InterPredictBlock(
 					}
 				}
 				srcFull, srcOrigin, srcBorderX, srcBorderY := vp9ReferencePlaneBorder(ref, plane)
-				params := vp9InterPredictPlaneParams{
-					hdr:        hdr,
-					pd:         pd,
-					mi:         mi,
-					dst:        dst,
-					src:        src,
-					srcFull:    srcFull,
-					bsize:      bsize,
-					miRow:      miRow,
-					miCol:      miCol,
-					srcBaseX:   x0,
-					srcBaseY:   y0,
-					dstBaseX:   x0,
-					dstBaseY:   y0,
-					bw:         bw,
-					bh:         bh,
-					dstStride:  dstStride,
-					dstRows:    len(dst) / dstStride,
-					srcStride:  srcStride,
-					srcRows:    len(src) / srcStride,
-					srcWidth:   srcWidth,
-					srcHeight:  srcHeight,
-					srcOrigin:  srcOrigin,
-					srcBorderX: srcBorderX,
-					srcBorderY: srcBorderY,
-				}
+				// Field stores into a zeroed variable, not a composite literal: the literal
+				// is built in a temporary and copied with 16-byte loads of 8-byte stores
+				// (store-forwarding stalls, about 6 % of the 1-tile clip in perf annotate).
+				var params vp9InterPredictPlaneParams
+				params.hdr = hdr
+				params.pd = pd
+				params.mi = mi
+				params.dst = dst
+				params.src = src
+				params.srcFull = srcFull
+				params.bsize = bsize
+				params.miRow = miRow
+				params.miCol = miCol
+				params.srcBaseX = x0
+				params.srcBaseY = y0
+				params.dstBaseX = x0
+				params.dstBaseY = y0
+				params.bw = bw
+				params.bh = bh
+				params.dstStride = dstStride
+				params.dstRows = len(dst) / dstStride
+				params.srcStride = srcStride
+				params.srcRows = len(src) / srcStride
+				params.srcWidth = srcWidth
+				params.srcHeight = srcHeight
+				params.srcOrigin = srcOrigin
+				params.srcBorderX = srcBorderX
+				params.srcBorderY = srcBorderY
 				if !d.reconstructVP9InterPredictPlaneAt(&params, 0, 0, bw, bh, mv) {
 					return false
 				}
@@ -1179,34 +1181,33 @@ func (d *VP9Decoder) reconstructVP9InterPredictBlock(
 				}
 				continue
 			}
-			params := vp9InterPredictPlaneParams{
-				hdr:        hdr,
-				pd:         pd,
-				mi:         mi,
-				sf:         sf,
-				dst:        dst,
-				src:        src,
-				srcFull:    srcFull,
-				bsize:      bsize,
-				miRow:      miRow,
-				miCol:      miCol,
-				srcBaseX:   x0,
-				srcBaseY:   y0,
-				dstBaseX:   x0,
-				dstBaseY:   y0,
-				bw:         bw,
-				bh:         bh,
-				dstStride:  dstStride,
-				dstRows:    dstRows,
-				srcStride:  srcStride,
-				srcRows:    srcRows,
-				srcWidth:   srcWidth,
-				srcHeight:  srcHeight,
-				srcOrigin:  srcOrigin,
-				srcBorderX: srcBorderX,
-				srcBorderY: srcBorderY,
-				avg:        vp9dec.BoolInt(avg),
-			}
+			var params vp9InterPredictPlaneParams
+			params.hdr = hdr
+			params.pd = pd
+			params.mi = mi
+			params.sf = sf
+			params.dst = dst
+			params.src = src
+			params.srcFull = srcFull
+			params.bsize = bsize
+			params.miRow = miRow
+			params.miCol = miCol
+			params.srcBaseX = x0
+			params.srcBaseY = y0
+			params.dstBaseX = x0
+			params.dstBaseY = y0
+			params.bw = bw
+			params.bh = bh
+			params.dstStride = dstStride
+			params.dstRows = dstRows
+			params.srcStride = srcStride
+			params.srcRows = srcRows
+			params.srcWidth = srcWidth
+			params.srcHeight = srcHeight
+			params.srcOrigin = srcOrigin
+			params.srcBorderX = srcBorderX
+			params.srcBorderY = srcBorderY
+			params.avg = vp9dec.BoolInt(avg)
 			if !d.reconstructVP9InterPredictPlaneAt(&params, 0, 0, bw, bh, mi.Mv[refIdx]) {
 				return false
 			}
@@ -1340,32 +1341,31 @@ func (d *VP9Decoder) reconstructVP9InterPredictLumaTo(
 			}
 			continue
 		}
-		params := vp9InterPredictPlaneParams{
-			hdr:        hdr,
-			pd:         pd,
-			mi:         mi,
-			sf:         sf,
-			dst:        dst,
-			src:        src,
-			srcFull:    srcFull,
-			bsize:      bsize,
-			miRow:      miRow,
-			miCol:      miCol,
-			srcBaseX:   x0,
-			srcBaseY:   y0,
-			bw:         bw,
-			bh:         bh,
-			dstStride:  dstStride,
-			dstRows:    dstRows,
-			srcStride:  srcStride,
-			srcRows:    srcRows,
-			srcWidth:   srcWidth,
-			srcHeight:  srcHeight,
-			srcOrigin:  srcOrigin,
-			srcBorderX: srcBorderX,
-			srcBorderY: srcBorderY,
-			avg:        vp9dec.BoolInt(avg),
-		}
+		var params vp9InterPredictPlaneParams
+		params.hdr = hdr
+		params.pd = pd
+		params.mi = mi
+		params.sf = sf
+		params.dst = dst
+		params.src = src
+		params.srcFull = srcFull
+		params.bsize = bsize
+		params.miRow = miRow
+		params.miCol = miCol
+		params.srcBaseX = x0
+		params.srcBaseY = y0
+		params.bw = bw
+		params.bh = bh
+		params.dstStride = dstStride
+		params.dstRows = dstRows
+		params.srcStride = srcStride
+		params.srcRows = srcRows
+		params.srcWidth = srcWidth
+		params.srcHeight = srcHeight
+		params.srcOrigin = srcOrigin
+		params.srcBorderX = srcBorderX
+		params.srcBorderY = srcBorderY
+		params.avg = vp9dec.BoolInt(avg)
 		if !d.reconstructVP9InterPredictPlaneAt(&params, 0, 0, bw, bh, mi.Mv[refIdx]) {
 			return false
 		}
