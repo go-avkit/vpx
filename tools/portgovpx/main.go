@@ -315,6 +315,14 @@ func Emit(src []byte, name string, sel *Selection) ([]byte, error) {
 		return nil, err
 	}
 	off := func(p token.Pos) int { return fset.Position(p).Offset }
+	// span is the range of a declaration, its doc comment included.
+	span := func(doc *ast.CommentGroup, d ast.Decl) [2]token.Pos {
+		start := d.Pos()
+		if doc != nil && doc.Pos() < start {
+			start = doc.Pos()
+		}
+		return [2]token.Pos{start, d.End()}
+	}
 	all := true
 	var decls []ast.Decl
 	keepRange := [][2]token.Pos{}
@@ -323,7 +331,7 @@ func Emit(src []byte, name string, sel *Selection) ([]byte, error) {
 		case *ast.FuncDecl:
 			if sel.Units[off(d.Pos())] {
 				decls = append(decls, d)
-				keepRange = append(keepRange, [2]token.Pos{d.Pos(), d.End()})
+				keepRange = append(keepRange, span(d.Doc, d))
 			} else {
 				all = false
 			}
@@ -334,7 +342,7 @@ func Emit(src []byte, name string, sel *Selection) ([]byte, error) {
 			if d.Tok == token.CONST {
 				if sel.Units[off(d.Pos())] {
 					decls = append(decls, d)
-					keepRange = append(keepRange, [2]token.Pos{d.Pos(), d.End()})
+					keepRange = append(keepRange, span(d.Doc, d))
 				} else {
 					all = false
 				}
@@ -352,7 +360,7 @@ func Emit(src []byte, name string, sel *Selection) ([]byte, error) {
 				nd := *d
 				nd.Specs = specs
 				decls = append(decls, &nd)
-				keepRange = append(keepRange, [2]token.Pos{d.Pos(), d.End()})
+				keepRange = append(keepRange, span(d.Doc, d))
 			}
 		}
 	}
