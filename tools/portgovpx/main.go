@@ -423,6 +423,39 @@ var Patches = map[string][]Patch{
 	},
 	// The VP9 loop filters of the amd64 port come from go-videodsp/kernels.
 	"internal/vp9/dsp/loopfilter_thr.go": lfKernelPatches(),
+	// The step-16 8-tap convolutions of the amd64 port come from the same module.
+	"internal/vp9/dsp/convolve.go": convKernelPatches(),
+}
+
+// convKernelPatches makes the four one-direction convolutions try the AVX2
+// kernels of go-videodsp/kernels first (internal/vp9/dsp/conv_kernels_*.go),
+// keeping the code they had as the fallback. The 2-D forms go through them.
+func convKernelPatches() []Patch {
+	const (
+		posH = "base := srcOffset - 3 + (x0Q4 >> 4)"
+		posV = "base := srcOffset + (y0Q4>>4)*srcStride - 3*srcStride"
+	)
+	// call is the kernel try, at the depth of the body of the step-16 branch.
+	call := func(name, filters, q4 string) string {
+		return "\t\tif " + name + "(src, srcStride, dst, dstStride, &" + filters + "[" + q4 + "&15], base, w, h) {\n\t\t\treturn\n\t\t}\n"
+	}
+	// before puts the try in front of the pixel.Filter line the branch ends with.
+	before := func(name, filters, q4, stride string) Patch {
+		old := "\t\tpixel.Filter(src[base:], srcStride, dst, dstStride, w, h, " + stride + ", " + filters + "[" + q4 + "&15][:])\n"
+		return Patch{old, call(name, filters, q4) + old}
+	}
+	// avg gives the averaging form, which had no step-16 branch, one.
+	avg := func(fn, name, filters, q4, pos string) Patch {
+		old := "func " + fn + "(src []byte, srcStride int, dst []byte, dstStride int,\n\t" + filters +
+			" *[tables.SubpelShifts][tables.SubpelTaps]int16,\n\t" + q4[:1] + "0Q4, " + q4[:1] + "StepQ4, w, h, srcOffset int,\n) {\n"
+		return Patch{old, old + "\tif " + q4[:1] + "StepQ4 == 16 && h > 0 {\n\t\t" + pos + "\n" + call(name, filters, q4) + "\t}\n"}
+	}
+	return []Patch{
+		before("convKernelH", "xFilters", "x0Q4", "1"),
+		before("convKernelV", "yFilters", "y0Q4", "srcStride"),
+		avg("convolveAvgHoriz", "convKernelAvgH", "xFilters", "x0Q4", posH),
+		avg("convolveAvgVert", "convKernelAvgV", "yFilters", "y0Q4", posV),
+	}
 }
 
 // lfKernelPatches makes the six sixteen-line loop filters try the AVX2 kernels
