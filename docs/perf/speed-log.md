@@ -10,6 +10,8 @@ crowd_run 1080p 300-frame clips, median µs per frame.
 | horizontal 8-tap with VPMADDUBSW (from govpx 43f826d8) | 6944 (1.038x) | 7304 (1.038x) | 4961 (1.002x) |
 | VP9 loop filters, AVX2 (`go-videodsp/kernels` v0.22.0: 4, 8 and 16 wide, H and V, Dual edges) | 6090 (1.172x, v0.2.0 7136 in the same run) | 6151 (1.167x, v0.2.0 7180) | not run, VP8 does not use it |
 | VP9 8-tap convolution, AVX2 (`go-videodsp/kernels` v0.23.0 `mc`: horizontal, vertical, and their averaging forms; the 2-D paths run through them) | 5332 (1.181x, v0.3.0 6296 in the same run) | 5373 (1.182x, v0.3.0 6351) | not run, VP8 does not use it |
+| VP8 loop filters, AVX2 (`go-videodsp/kernels` v0.24.0 `lf`: inner, macroblock and simple edges, 16 luma lines or 2 x 8 chroma lines per call; they replace the fused macroblock paths of `internal/pixel`) | not affected | not affected | 4327 (1.142x, v0.4.0 4942 in the same run) |
+| VP8 six-tap and bilinear prediction, AVX2 (`go-videodsp/kernels` v0.25.0 `mc`: widths 4, 8, 16) | not affected | not affected | 3437 (1.438x, v0.4.0 4942) |
 
 libvpx single core, same clips (M0 protocol): 2623, 2610, 2427.
 
@@ -25,6 +27,15 @@ Zen 4 (`go-videodsp/kernels` `docs/bench/vp9-conv-zen4-avx2.txt`): H and V 2.5x 
 24x (16x16), 67x (32x32), 88x (64x64); 2-D 64x64 61x. The 752 libvpx vectors (both test
 functions) pass. The horizontal kernel is tried before the `VPMADDUBSW` one of M1; the vertical
 pass and the two averaging forms are new. The split of the gain between them was not measured.
+
+The two VP8 rows were measured on core 11 at load 3 to 4, seven interleaved rounds of the
+`v0.4.0` test binary, the loop-filter-only build and the full build, `BenchmarkDecodeClip` on the
+VP8 crowd_run clip (best of seven: 4926, 4321, 3427). The loop filters take 615 µs off a frame and
+the predictors a further 890 µs; the vector tests pass 376/376 with and without
+`GOEXPERIMENT=simd`, 0 and 4 threads. VP9 on its 1-tile clip is unchanged (2463 against 2482 µs, noise). The VP8 decoder is now about 1.5
+times libvpx's 2281 µs per frame. Not wired: the simple-filter fused paths of the decoder
+(`pixel.LoopFilterSimple*`) still run first, as the clip uses the normal filter and the two were
+not compared.
 
 ## Tried and not kept
 
@@ -43,7 +54,7 @@ pass and the two averaging forms are new. The split of the gain between them was
   is 1.7 % (VP9) and 3.1 % (VP8) of the M0 profile, so F1 is worth at most that.
 - Loop filter (K1), the parts left: the single-edge `Thr` entry points (`vpxLpf*4/8/16`, one 8-line
   edge) and the high-bit-depth paths still use the scalar or `pixel.LoopFilter` code; the NEON
-  kernels are an open issue in `go-videodsp/kernels`. The VP8 filters are untouched.
+  kernels are an open issue in `go-videodsp/kernels`.
 - Convolution, the parts left: the fused 2-D kernel `mc.VP9Convolve8` and `mc.VP9Convolve8Avg` is
   not wired (their 71x64 stack intermediate is zeroed on every call, which costs about as much as
   the passes at 4x4 and 8x8; the decoder's separate horizontal and vertical passes through its

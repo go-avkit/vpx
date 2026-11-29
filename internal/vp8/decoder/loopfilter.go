@@ -168,7 +168,7 @@ func applyNormalLoopFilterMB(img *common.Image, row int, col int, yOff int, uOff
 			}
 		}
 	} else {
-		fusedV = macroInternalLoopFilter && col > 0 && !skipLF && pixel.LoopFilterMacroInternal16(img.Y[yOff-4:], 1, img.YStride, int(mblim), int(blim), int(lim), int(hev))
+		fusedV = macroInternalLoopFilter && !lfKernels && col > 0 && !skipLF && pixel.LoopFilterMacroInternal16(img.Y[yOff-4:], 1, img.YStride, int(mblim), int(blim), int(lim), int(hev))
 	}
 	if col > 0 {
 		if !fusedV {
@@ -193,7 +193,7 @@ func applyNormalLoopFilterMB(img *common.Image, row int, col int, yOff int, uOff
 			}
 		}
 	} else {
-		fusedH = macroInternalLoopFilter && row > 0 && !skipLF && pixel.LoopFilterMacroInternal16(img.Y[yOff-4*img.YStride:], img.YStride, 1, int(mblim), int(blim), int(lim), int(hev))
+		fusedH = macroInternalLoopFilter && !lfKernels && row > 0 && !skipLF && pixel.LoopFilterMacroInternal16(img.Y[yOff-4*img.YStride:], img.YStride, 1, int(mblim), int(blim), int(lim), int(hev))
 	}
 	if row > 0 {
 		if !fusedH {
