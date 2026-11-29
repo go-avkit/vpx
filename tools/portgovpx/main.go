@@ -421,6 +421,28 @@ var Patches = map[string][]Patch{
 			"\t// Changed from govpx v0.5.3, whose `v >> 32` does not compile where int is 32 bits.\n\treturn 1 << bits.Len(uint(v-1))\n"},
 		{"import (\n\t\"reflect\"", "import (\n\t\"math/bits\"\n\t\"reflect\""},
 	},
+	// The VP9 loop filters of the amd64 port come from go-videodsp/kernels.
+	"internal/vp9/dsp/loopfilter_thr.go": lfKernelPatches(),
+}
+
+// lfKernelPatches makes the six sixteen-line loop filters try the AVX2 kernels
+// of go-videodsp/kernels first (internal/vp9/dsp/lf_kernels_*.go), keeping the
+// code they had as the fallback.
+func lfKernelPatches() []Patch {
+	two := "blimit0, limit0, thresh0, blimit1, limit1, thresh1"
+	one := "blimit, limit, thresh"
+	call := func(name, args string) string {
+		return "\tif " + name + "(plane, s, pitch, " + args + ") {\n\t\treturn\n\t}\n"
+	}
+	add := func(name, args, old string) Patch { return Patch{old, call(name, args) + old} }
+	return []Patch{
+		add("lfKernelH4Dual", two, "\tif pixel.LoopFilter(plane, s, pitch, 1, 8, int(blimit0), int(limit0), int(thresh0), 4) {\n\t\tpixel.LoopFilter(plane, s+8*1,"),
+		add("lfKernelV4Dual", two, "\tif pixel.LoopFilter(plane, s, 1, pitch, 8, int(blimit0), int(limit0), int(thresh0), 4) {\n\t\tpixel.LoopFilter(plane, s+8*pitch,"),
+		add("lfKernelH8Dual", two, "\tif blimit0 == blimit1 && limit0 == limit1 && thresh0 == thresh1 &&\n\t\tpixel.LoopFilter(plane, s, pitch, 1, 16,"),
+		add("lfKernelV8Dual", two, "\tif blimit0 == blimit1 && limit0 == limit1 && thresh0 == thresh1 &&\n\t\tpixel.LoopFilter(plane, s, 1, pitch, 16,"),
+		add("lfKernelH16Dual", one, "\tif pixel.LoopFilter(plane, s, pitch, 1, 16, int(blimit), int(limit), int(thresh), 16) {"),
+		add("lfKernelV16Dual", one, "\tif pixel.LoopFilter(plane, s, 1, pitch, 16, int(blimit), int(limit), int(thresh), 16) {"),
+	}
 }
 
 // ApplyPatches applies the patches of the source file rel to out.
