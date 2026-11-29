@@ -315,6 +315,14 @@ func Emit(src []byte, name string, sel *Selection) ([]byte, error) {
 		return nil, err
 	}
 	off := func(p token.Pos) int { return fset.Position(p).Offset }
+	// span is the range of a declaration, its doc comment included.
+	span := func(doc *ast.CommentGroup, d ast.Decl) [2]token.Pos {
+		start := d.Pos()
+		if doc != nil && doc.Pos() < start {
+			start = doc.Pos()
+		}
+		return [2]token.Pos{start, d.End()}
+	}
 	all := true
 	var decls []ast.Decl
 	keepRange := [][2]token.Pos{}
@@ -323,7 +331,7 @@ func Emit(src []byte, name string, sel *Selection) ([]byte, error) {
 		case *ast.FuncDecl:
 			if sel.Units[off(d.Pos())] {
 				decls = append(decls, d)
-				keepRange = append(keepRange, [2]token.Pos{d.Pos(), d.End()})
+				keepRange = append(keepRange, span(d.Doc, d))
 			} else {
 				all = false
 			}
@@ -334,7 +342,7 @@ func Emit(src []byte, name string, sel *Selection) ([]byte, error) {
 			if d.Tok == token.CONST {
 				if sel.Units[off(d.Pos())] {
 					decls = append(decls, d)
-					keepRange = append(keepRange, [2]token.Pos{d.Pos(), d.End()})
+					keepRange = append(keepRange, span(d.Doc, d))
 				} else {
 					all = false
 				}
@@ -352,7 +360,7 @@ func Emit(src []byte, name string, sel *Selection) ([]byte, error) {
 				nd := *d
 				nd.Specs = specs
 				decls = append(decls, &nd)
-				keepRange = append(keepRange, [2]token.Pos{d.Pos(), d.End()})
+				keepRange = append(keepRange, span(d.Doc, d))
 			}
 		}
 	}
@@ -434,6 +442,17 @@ var Patches = map[string][]Patch{
 		{"fusedV = macroInternalLoopFilter && col > 0", "fusedV = macroInternalLoopFilter && !lfKernels && col > 0"},
 		{"fusedH = macroInternalLoopFilter && row > 0", "fusedH = macroInternalLoopFilter && !lfKernels && row > 0"},
 	},
+	// Store-forwarding stalls in the VP9 mode parser (vpx v0.5.1).
+	"internal/vp9/codec/vp9_decoder_modes.go": vp9ModesPatches(),
+	"internal/vp9/decoder/header.go":          vp9HeaderPatches(),
+}
+
+func init() {
+	// The VPMADDUBSW horizontal 8-tap kernel (vpx v0.3.0).
+	arm64, wide, narrow := pixelMaddPatches()
+	Patches["internal/pixel/filter_arm64.go"] = arm64
+	Patches["internal/pixel/filter_avx2.go"] = wide
+	Patches["internal/pixel/filter_six_simd.go"] = narrow
 }
 
 // vp8LFKernelPatches makes the twelve VP8 loop-filter dispatch functions try
