@@ -48,5 +48,35 @@ predictors and reconstruction add, which the rules do not name.
 | copy/alloc | 123 | 98 | 1.3x | 154 | 34 | 4.5x |
 | intra + recon add + other | 130 | 58 | 2.2x | 333 | 139 | 2.4x |
 
-Inter prediction and the loop filter make 3.8 of the 4.6 ms per frame (VP9) and 2.2 of the 2.7 ms
+### Entropy decoding at v0.5.0 (2026-11-29)
+
+Fresh `perf record -F 1999 -g` of the v0.5.0 test binary (`BenchmarkDecodeClip`, core 11, load 1.1,
+`GOEXPERIMENT=simd`, Go 1.27.4), classified by `tools/perfgroups`. The stage totals below are the
+entropy stages only (bool/tokens plus modes/MV); `perfgroups` does not yet name the
+`go-videodsp/kernels` symbols, so its "other" row (26 % VP9, 42 % VP8) holds kernel time and is not
+used. libvpx's entropy time is the sum of its self times for `vp9_read_mode_info`, `decode_coefs`,
+`read_partition`, `read_mv_component` (VP9) and `vp8_decode_mb_tokens`, `GetCoeffs`,
+`decode_mode_mvs`, `read_mvcomponent` (VP8).
+
+| | VP9 1 tile ours | VP9 libvpx | VP8 ours | VP8 libvpx |
+|---|---|---|---|---|
+| bool/tokens | 13.6 % | 10.6 % (`decode_coefs`) | 19.9 % | 23.3 % |
+| modes/MV | 17.6 % | 22.4 % | 9.1 % | 12.0 % |
+| entropy, share of the frame | 31.2 % | 33.0 % | 29.0 % | 35.3 % |
+| entropy, µs per frame | 1664 | 874 | 997 | 805 |
+| frame, µs | 5332 | 2648 | 3437 | 2281 |
+
+So entropy decoding is 0.8 ms of the 2.7 ms VP9 gap and 0.2 ms of the 1.2 ms VP8 gap; the rest is
+pixel work. Both bool readers were already wide: `vp9/bitstream.Reader` and `vp8/boolcoder.Decoder`
+keep a 64-bit window, refill up to eight bytes with one big-endian load, take the renormalisation
+shift from `bits.LeadingZeros8`, and the coefficient loops run on a register-local copy
+(`ReaderState`, `vp8ReadBoolNoFill`). `Read` and `ReadBit` have no bounds check
+(`-d=ssa/check_bce`) and cost 160 to 200 against the inliner's budget of 80
+(`-gcflags=-m=2`), so they are calls; they are 1.5 % of VP9 time. A new reader would
+therefore change little; the remaining gap is in the structure of the callers
+(VP9 `readVP9InterBlockModeInfo` 4.4 %, `readVP9InterModeBlock` 3.5 %, `FindInterMvRefsFieldsIdx`
+2.7 %, `DecodeCoefsFastPlaneAfterEOB` 5.8 %; VP8 `ReadVP8MacroblockCoeffs` 9.8 %,
+`decodeVP8NonZeroBlockFast` 6.7 %, `FindNearMotionVectors` 5.5 %).
+
+In the per-stage table above, inter prediction and the loop filter make 3.8 of the 4.6 ms per frame (VP9) and 2.2 of the 2.7 ms
 (VP8) that separate us from libvpx, so they are the stages the kernels in go-videodsp/kernels are written for.
