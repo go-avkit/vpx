@@ -5,6 +5,9 @@ package main
 
 import (
 	"bytes"
+	"errors"
+	"io"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
@@ -75,6 +78,55 @@ func TestParseAndRender(t *testing.T) {
 	}
 	if strings.Contains(out, "some.unknownFunction") {
 		t.Errorf("a function under the threshold is listed:\n%s", out)
+	}
+}
+
+func TestShort(t *testing.T) {
+	if got := short("github.com/go-avkit/vpx/internal/pixel.Filter"); got != "pixel.Filter" {
+		t.Errorf("short = %q", got)
+	}
+	if got := short("runtime.memmove"); got != "runtime.memmove" {
+		t.Errorf("short = %q", got)
+	}
+}
+
+func TestRenderSortedByShare(t *testing.T) {
+	es := []Entry{{Pct: 1, Sym: "a.low", Stage: Other}, {Pct: 9, Sym: "a.high", Stage: Other}, {Pct: 5, Sym: "a.mid", Stage: Other}}
+	var buf bytes.Buffer
+	Render(&buf, "T", es, 0.5)
+	out := buf.String()
+	h, m, l := strings.Index(out, "a.high"), strings.Index(out, "a.mid"), strings.Index(out, "a.low")
+	if !(h < m && m < l) {
+		t.Errorf("not sorted by decreasing share:\n%s", out)
+	}
+}
+
+func TestParseLongLine(t *testing.T) {
+	if _, err := Parse(strings.NewReader(strings.Repeat("x", 2<<20))); err == nil || strings.Contains(err.Error(), "no entry") {
+		t.Fatalf("a line over the scanner limit must be a read error, got %v", err)
+	}
+}
+
+func TestRootCmdErrors(t *testing.T) {
+	dir := t.TempDir()
+	empty := filepath.Join(dir, "empty.txt")
+	if err := os.WriteFile(empty, []byte("# none\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	cmd := RootCmd()
+	cmd.SetOut(io.Discard)
+	cmd.SetErr(io.Discard)
+	cmd.SetArgs([]string{"--report", empty, "--title", "X"})
+	err := cmd.Execute()
+	if err == nil || !strings.Contains(err.Error(), empty) || !strings.Contains(err.Error(), "no entry") {
+		t.Errorf("empty report: %v", err)
+	}
+	cmd = RootCmd()
+	cmd.SetOut(io.Discard)
+	cmd.SetErr(io.Discard)
+	cmd.SetArgs([]string{"--report", filepath.Join(dir, "absent"), "--title", "X"})
+	if err := cmd.Execute(); !errors.Is(err, fs.ErrNotExist) {
+		t.Errorf("missing file: %v", err)
 	}
 }
 

@@ -16,6 +16,7 @@ package main
 
 import (
 	"bufio"
+	"cmp"
 	"errors"
 	"fmt"
 	"io"
@@ -99,10 +100,7 @@ func Parse(r io.Reader) ([]Entry, error) {
 		if m == nil {
 			continue
 		}
-		pct, err := strconv.ParseFloat(m[1], 64)
-		if err != nil {
-			return nil, err
-		}
+		pct, _ := strconv.ParseFloat(m[1], 64) // lineRE admits digits and one point only
 		e := Entry{Pct: pct, DSO: m[2], Sym: m[3]}
 		if addrRE.MatchString(e.Sym) {
 			e.Stage = Unresolved
@@ -145,15 +143,7 @@ func Render(w io.Writer, title string, es []Entry, min float64) {
 	fmt.Fprintf(w, "| total listed | %.1f %% |\n\n", sum)
 	fmt.Fprintf(w, "Functions at or above %.1f %%:\n\n| share | stage | function |\n|---|---|---|\n", min)
 	big := slices.Clone(es)
-	slices.SortStableFunc(big, func(a, b Entry) int {
-		if a.Pct > b.Pct {
-			return -1
-		}
-		if a.Pct < b.Pct {
-			return 1
-		}
-		return 0
-	})
+	slices.SortStableFunc(big, func(a, b Entry) int { return cmp.Compare(b.Pct, a.Pct) })
 	for _, e := range big {
 		if e.Pct >= min {
 			fmt.Fprintf(w, "| %.2f %% | %s | `%s` |\n", e.Pct, e.Stage, short(e.Sym))
