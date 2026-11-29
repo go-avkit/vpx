@@ -41,8 +41,15 @@ func TestClassify(t *testing.T) {
 		"github.com/go-avkit/vpx/internal/vp9/dsp.inverseDCT16AVX2":                             ITX,
 		"github.com/go-avkit/vpx/internal/pixel.AddConstant":                                    ReconAdd,
 		"github.com/go-avkit/vpx/internal/vp9/codec.(*VP9Decoder).reconstructVP9IntraPredictTx": Intra,
-		"runtime.memmove": CopyAlloc,
-		"main.nothing":    Other,
+		"runtime.memmove":                      CopyAlloc,
+		"vpx_lpf_horizontal_16_dual_avx2":      LoopFilter,
+		"vp8_mbloop_filter_vertical_edge_sse2": LoopFilter,
+		"vpx_convolve8_vert_avx2":              InterPred,
+		"vp8_filter_block1d16_v6_ssse3.loop":   InterPred,
+		"vp9_read_mode_info":                   ModesMV,
+		"decode_coefs":                         BoolTokens,
+		"__memset_avx512_unaligned_erms":       CopyAlloc,
+		"main.nothing":                         Other,
 	}
 	for sym, want := range cases {
 		if got := Classify(sym); got != want {
