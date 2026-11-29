@@ -30,6 +30,13 @@ Changes from govpx v0.5.3 (each is also noted in the file): `internal/vpx/buffer
 rounds up to a power of two with `math/bits`, because govpx's `v >> 32` does not compile
 for 32-bit targets.
 
+Since v0.3.0 the amd64 hot loops come from
+[go-videodsp/kernels](https://github.com/go-videodsp/kernels) (AVX2, chosen at run time by
+`cpu.HasAVX2`, the previous code as the fallback): the VP9 loop filters and 8-tap convolutions, and
+since v0.5.0 the VP8 loop filters and six-tap/bilinear predictors. On a Ryzen 9 7950X, one core,
+crowd_run 1080p, VP8 decodes in 3437 µs per frame against 4942 for v0.4.0 (1.44x); the table is in
+[docs/perf/speed-log.md](docs/perf/speed-log.md).
+
 ## Tests
 
 - `LIBVPX_VECTORS_DIR=DIR go test ./...` decodes libvpx's 376 decoder vectors and
