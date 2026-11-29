@@ -33,6 +33,9 @@ func vpxLpfVertical4(plane []uint8, s, pitch int, blimit, limit, thresh uint8) {
 func vpxLpfHorizontal4Dual(plane []uint8, s, pitch int,
 	blimit0, limit0, thresh0, blimit1, limit1, thresh1 uint8,
 ) {
+	if lfKernelH4Dual(plane, s, pitch, blimit0, limit0, thresh0, blimit1, limit1, thresh1) {
+		return
+	}
 	if pixel.LoopFilter(plane, s, pitch, 1, 8, int(blimit0), int(limit0), int(thresh0), 4) {
 		pixel.LoopFilter(plane, s+8*1, pitch, 1, 8, int(blimit1), int(limit1), int(thresh1), 4)
 		return
@@ -44,6 +47,9 @@ func vpxLpfHorizontal4Dual(plane []uint8, s, pitch int,
 func vpxLpfVertical4Dual(plane []uint8, s, pitch int,
 	blimit0, limit0, thresh0, blimit1, limit1, thresh1 uint8,
 ) {
+	if lfKernelV4Dual(plane, s, pitch, blimit0, limit0, thresh0, blimit1, limit1, thresh1) {
+		return
+	}
 	if pixel.LoopFilter(plane, s, 1, pitch, 8, int(blimit0), int(limit0), int(thresh0), 4) {
 		pixel.LoopFilter(plane, s+8*pitch, 1, pitch, 8, int(blimit1), int(limit1), int(thresh1), 4)
 		return
@@ -71,6 +77,9 @@ func vpxLpfVertical8(plane []uint8, s, pitch int, blimit, limit, thresh uint8) {
 func vpxLpfHorizontal8Dual(plane []uint8, s, pitch int,
 	blimit0, limit0, thresh0, blimit1, limit1, thresh1 uint8,
 ) {
+	if lfKernelH8Dual(plane, s, pitch, blimit0, limit0, thresh0, blimit1, limit1, thresh1) {
+		return
+	}
 	if blimit0 == blimit1 && limit0 == limit1 && thresh0 == thresh1 &&
 		pixel.LoopFilter(plane, s, pitch, 1, 16, int(blimit0), int(limit0), int(thresh0), 8) {
 		return
@@ -86,6 +95,9 @@ func vpxLpfHorizontal8Dual(plane []uint8, s, pitch int,
 func vpxLpfVertical8Dual(plane []uint8, s, pitch int,
 	blimit0, limit0, thresh0, blimit1, limit1, thresh1 uint8,
 ) {
+	if lfKernelV8Dual(plane, s, pitch, blimit0, limit0, thresh0, blimit1, limit1, thresh1) {
+		return
+	}
 	if blimit0 == blimit1 && limit0 == limit1 && thresh0 == thresh1 &&
 		pixel.LoopFilter(plane, s, 1, pitch, 16, int(blimit0), int(limit0), int(thresh0), 8) {
 		return
@@ -107,6 +119,9 @@ func vpxLpfHorizontal16(plane []uint8, s, pitch int, blimit, limit, thresh uint8
 }
 
 func vpxLpfHorizontal16Dual(plane []uint8, s, pitch int, blimit, limit, thresh uint8) {
+	if lfKernelH16Dual(plane, s, pitch, blimit, limit, thresh) {
+		return
+	}
 	if pixel.LoopFilter(plane, s, pitch, 1, 16, int(blimit), int(limit), int(thresh), 16) {
 		return
 	}
@@ -123,6 +138,9 @@ func vpxLpfVertical16(plane []uint8, s, pitch int, blimit, limit, thresh uint8) 
 }
 
 func vpxLpfVertical16Dual(plane []uint8, s, pitch int, blimit, limit, thresh uint8) {
+	if lfKernelV16Dual(plane, s, pitch, blimit, limit, thresh) {
+		return
+	}
 	if pixel.LoopFilter(plane, s, 1, pitch, 16, int(blimit), int(limit), int(thresh), 16) {
 		return
 	}
