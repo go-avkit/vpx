@@ -656,7 +656,7 @@ func (d *VP9Decoder) readVP9InterBlockModeInfo(r *bitstream.Reader,
 	if mi.RefFrame[1] > vp9dec.IntraFrame {
 		isCompound = 1
 	}
-	var mv, refMv, nearNearest [2]vp9dec.MV
+	var refMv, nearNearest [2]vp9dec.MV
 	if mi.SbType < common.Block8x8 {
 		num4x4W := int(common.Num4x4BlocksWideLookup[mi.SbType])
 		num4x4H := int(common.Num4x4BlocksHighLookup[mi.SbType])
@@ -719,17 +719,20 @@ func (d *VP9Decoder) readVP9InterBlockModeInfo(r *bitstream.Reader,
 			nearNearest[ref] = best
 		}
 	}
-	if vp9dec.AssignMv(mi.Mode, &mv, &refMv, &nearNearest,
+	// AssignMv writes the 4-byte vectors straight into mi.Mv: filling a local pair and copying it
+	// with one 8-byte load right after cannot be store-forwarded (perf annotate: a fifth of
+	// this function's time sat on that copy).
+	mi.Mv = [2]vp9dec.MV{}
+	if vp9dec.AssignMv(mi.Mode, &mi.Mv, &refMv, &nearNearest,
 		isCompound, hdr.AllowHighPrecisionMv, r, &d.fc) == 0 {
 		return false
 	}
 	if !hdr.FrameParallelDecoding && mi.Mode == common.NewMv {
 		halves := 1 + isCompound
 		for ref := range halves {
-			d.countVP9NewMv(mv[ref], refMv[ref])
+			d.countVP9NewMv(mi.Mv[ref], refMv[ref])
 		}
 	}
-	mi.Mv = mv
 	return true
 }
 
