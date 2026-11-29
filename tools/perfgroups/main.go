@@ -59,6 +59,14 @@ type rule struct {
 // loop filter).
 var Groups = []rule{
 	{CopyAlloc, regexp.MustCompile(`^runtime\.|pixel\.(CopyBlock|ExtendPlaneBorder|FillBlock|slicesOverlapExact)|dsp\.(Copy16x16|Copy8x8)|decode\.\(\*Decoder\)\.vpx|codec\.\(\*VP[89]Decoder\)\.finishFrame|^__mem(set|move|cpy)|^vp8_copy_mem|^vpx_convolve_copy|^vp9_setup_(dst|pre)_planes`)},
+	// go-videodsp/kernels, by package: lf is the loop filter, mc the interpolation, ipred intra
+	// prediction, itx the inverse transforms, cabac the entropy decoder. Its shared bounds guard
+	// (bounds.Window) is called from all of them and stays in "other".
+	{LoopFilter, regexp.MustCompile(`go-videodsp/kernels/lf\.`)},
+	{InterPred, regexp.MustCompile(`go-videodsp/kernels/mc\.`)},
+	{Intra, regexp.MustCompile(`go-videodsp/kernels/ipred\.`)},
+	{ITX, regexp.MustCompile(`go-videodsp/kernels/itx\.`)},
+	{BoolTokens, regexp.MustCompile(`go-videodsp/kernels/cabac\.`)},
 	{LoopFilter, regexp.MustCompile(`(?i)loopfilter|lpf|loop_filter|filter_selectively|filter_block_plane|vp9_(build|adjust)_mask|loadLF|storeLF|loadEdge|storeEdge|loadFarEdge|transposeBytes8|Transpose8|flatFilter|vp9FilterSelectively|vp9FilterLoop`)},
 	{InterPred, regexp.MustCompile(`pixel\.(filter(Wide8|Narrow8|SixNarrow8|FourNarrow8|VerticalSix8|VerticalFour8|VerticalRowsAllowed)|Filter|narrow8Mode)$|reconstructVP9InterPredict|InterPredictor|(?i:sixTapPredict)|(?i:convolve)|^vp8_filter_block1d|^vp8_sixtap|^vp8_build_inter|dec_build_inter_predictors|^build_mc_border|reconstructWholeMVInter|reconstructInterFrameGridRow|decodeInterMacroblockAt`)},
 	{Intra, regexp.MustCompile(`reconstructVP9IntraPredict|BuildIntraPredictor|buildAbove|buildLeft|topLeftSample|intraDC|dcPredictor|TMPredict|pixel\.Sum$`)},
