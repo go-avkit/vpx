@@ -428,6 +428,12 @@ var Patches = map[string][]Patch{
 	// The VP8 loop filters and sub-pixel predictors of the amd64 port come from the same module.
 	"internal/vp8/dsp/loopfilter_dispatch_other.go": vp8LFKernelPatches(),
 	"internal/vp8/dsp/subpixel.go":                  vp8MCKernelPatches(),
+	// Where the kernels run, the per-edge calls replace the fused macroblock paths of internal/pixel
+	// (internal/vp8/decoder/lf_kernels_*.go), which measured slower than the kernels.
+	"internal/vp8/decoder/loopfilter.go": {
+		{"fusedV = macroInternalLoopFilter && col > 0", "fusedV = macroInternalLoopFilter && !lfKernels && col > 0"},
+		{"fusedH = macroInternalLoopFilter && row > 0", "fusedH = macroInternalLoopFilter && !lfKernels && row > 0"},
+	},
 }
 
 // vp8LFKernelPatches makes the twelve VP8 loop-filter dispatch functions try
