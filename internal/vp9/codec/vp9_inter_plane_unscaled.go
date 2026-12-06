@@ -113,10 +113,8 @@ func (d *VP9Decoder) vp9PredictPlaneUnscaled(
 		}
 		d.vp9PhaseCountInterPredictor(key)
 	}
-	// A whole-pel vector reaches vpx_convolve_copy through the dispatcher (key 0), as in libvpx.
-	dstOff := y0*dstStride + x0
-	vp9dec.InterPredictorWithScratch(src, srcStride, dst[dstOff:], dstStride,
-		subpelX, subpelY, tables.FilterKernels[filterIdx],
-		vp9dec.SubpelShifts, vp9dec.SubpelShifts, bw, bh, 0, srcOffset, &d.convolveScratch)
-	return true
+	// One kernel per prediction, chosen by (subpelX != 0, subpelY != 0) as libvpx's
+	// sf->predict[][][0]; a whole-pel vector is a copy.
+	return vp9ConvolveUnscaled(dst[y0*dstStride+x0:], dstStride, src, srcStride, srcOffset,
+		subpelX, subpelY, tables.FilterKernels[filterIdx], bw, bh, false)
 }

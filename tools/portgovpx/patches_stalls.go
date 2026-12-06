@@ -83,6 +83,12 @@ func vp9ModesPatches() []Patch {
 		unscaledPlanePatch(paramsLiteralPatch("\t\t\t\t", stall, common("len(dst) / dstStride", "len(src) / srcStride", false, true, false)).Old),
 		paramsLiteralPatch("\t\t\t", "", common("dstRows", "srcRows", true, true, true)),
 		paramsLiteralPatch("\t\t", "", common("dstRows", "srcRows", true, false, true)),
+		// An unscaled reference takes one kernel call (vp9ConvolveUnscaled, hand-written); only a
+		// scaled one still needs the stepped convolutions of the dispatcher.
+		{"\tvp9dec.InterPredictorWithScratch(src, srcStride,\n\t\tdst[dstY*dstStride+dstX:], dstStride,\n",
+			"\tif !scaled {\n\t\treturn vp9ConvolveUnscaled(dst[dstY*dstStride+dstX:], dstStride, src, srcStride,\n" +
+				"\t\t\tsrcOffset, subpelX, subpelY, tables.FilterKernels[filterIdx], predW, predH, avg != 0)\n\t}\n" +
+				"\tvp9dec.InterPredictorWithScratch(src, srcStride,\n\t\tdst[dstY*dstStride+dstX:], dstStride,\n"},
 		// A whole-pel vector on a frame whose size is a multiple of 8 skips the edge handling, which
 		// is sound only when the reference has a border; test the window against the plane so that a
 		// borderless reference takes the edge-replicating path (see vp9SourceWindowFits).
