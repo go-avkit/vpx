@@ -8,6 +8,14 @@ import (
 	"github.com/go-avkit/vpx/internal/vp9/tables"
 )
 
+// vp9ConvolveUnscaled is vp9ConvolveUnscaledTmp with a fresh intermediate block, for the tests.
+func vp9ConvolveUnscaled(dst []byte, dstStride int, src []byte, srcStride, srcOffset int,
+	subpelX, subpelY int, filter *[tables.SubpelShifts][tables.SubpelTaps]int16,
+	w, h int, avg bool) bool {
+	return vp9ConvolveUnscaledTmp(dst, dstStride, src, srcStride, srcOffset, subpelX, subpelY,
+		filter, w, h, avg, new([vp9ConvTmpSize]byte))
+}
+
 // refConvolve is vpx_convolve8_c for a step of 16: a horizontal pass over h+7 rows into an
 // intermediate block, then a vertical pass; a whole-pel axis is the identity kernel.
 func refConvolve(src []byte, stride, off, sx, sy, w, h int, k *[tables.SubpelShifts][tables.SubpelTaps]int16) []byte {
