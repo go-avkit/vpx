@@ -33,38 +33,32 @@ type diffCase struct {
 	srcStride, srcAlloc int
 }
 
-// oracle predicts the block into a bw*bh array.
-func (c *diffCase) oracle(frame []byte, fstride int) []byte {
-	mvx := int(c.mv.Col) * (2 >> c.ss)
-	mvy := int(c.mv.Row) * (2 >> c.ssy)
-	sx, sy := mvx&15, mvy&15
-	bx := c.x0 + mvx>>4
-	by := c.y0 + mvy>>4
-	k := tables.FilterKernels[c.filter]
-	px := func(x, y int) int {
-		return int(frame[clampInt(y, 0, c.srcH-1)*fstride+clampInt(x, 0, c.srcW-1)])
+// oracle predicts the block with the libvpx port of vp9_libvpx_oracle_test.go into a bw*bh array,
+// on a plane with the decoder's real 32-pixel border. When first is not nil the prediction is the
+// compound one: it is averaged into a copy of first (the second reference of libvpx). oob reports
+// that libvpx read past its border, where only the visible pixels are defined.
+func (c *diffCase) oracle(frame []byte, first []byte) (out []byte, oob bool) {
+	p := newLVPlane(frame, c.srcW, c.srcH)
+	out = make([]byte, c.bw*c.bh)
+	if first != nil {
+		copy(out, first)
 	}
-	mid := make([]int, c.bw*(c.bh+7))
-	for r := 0; r < c.bh+7; r++ {
-		for x := 0; x < c.bw; x++ {
-			sum := 0
-			for t := 0; t < 8; t++ {
-				sum += int(k[sx][t]) * px(bx+x+t-3, by+r-3)
-			}
-			mid[r*c.bw+x] = clampInt((sum+64)>>7, 0, 255)
+	lvDecBuildInterPredictors(p, c.x0, c.y0, c.bw, c.bh, int(c.mv.Row), int(c.mv.Col), c.ss, c.ssy,
+		tables.FilterKernels[c.filter], out, c.bw, first != nil)
+	return out, p.oob
+}
+
+// sameBlock compares got with want; when oob only the pixels inside the visible frame count.
+func (c *diffCase) sameBlock(got, want []byte, oob bool) bool {
+	for i := range want {
+		if oob && (c.x0+i%c.bw >= c.srcW || c.y0+i/c.bw >= c.srcH) {
+			continue
+		}
+		if got[i] != want[i] {
+			return false
 		}
 	}
-	out := make([]byte, c.bw*c.bh)
-	for y := 0; y < c.bh; y++ {
-		for x := 0; x < c.bw; x++ {
-			sum := 0
-			for t := 0; t < 8; t++ {
-				sum += int(k[sy][t]) * mid[(y+t)*c.bw+x]
-			}
-			out[y*c.bw+x] = byte(clampInt((sum+64)>>7, 0, 255))
-		}
-	}
-	return out
+	return true
 }
 
 func randomDiffCase(rng *rand.Rand) (diffCase, bool) {
@@ -115,7 +109,7 @@ func randomDiffCase(rng *rand.Rand) (diffCase, bool) {
 }
 
 // planeSetup builds the reference plane for a case: tight (stride = width, no border, as an
-// external image) or with a replicated border of 80 pixels around it.
+// external image) or with a replicated border of 32 pixels (the decoder's) around it.
 type planeSetup struct {
 	frame   []byte // srcW x srcH, stride srcW: what the oracle reads
 	view    []byte // what the predictor is given as `src`
@@ -134,7 +128,7 @@ func (c *diffCase) setup(rng *rand.Rand, border bool) *planeSetup {
 		// A whole-pel 64-wide block may overhang the frame by up to 56 pixels (plus 8 taps). The
 		// decoder's own border is 32: pixels past it are outside the visible frame and never
 		// displayed or referenced, so the oracle comparison needs a border that covers the overhang.
-		const b = 80
+		const b = lvBorder // VP9_DEC_BORDER_IN_PIXELS: the decoder's real border; a block that overhangs more is extended
 		stride := c.srcW + 2*b
 		full := make([]byte, stride*(c.srcH+2*b))
 		for y := -b; y < c.srcH+b; y++ {
@@ -199,7 +193,7 @@ func TestPredictPlaneUnscaledMatchesGeneralAndLibvpx(t *testing.T) {
 			s := c.setup(rng, border)
 			pd := &vp9dec.MacroblockdPlane{SubsamplingX: uint8(c.ss), SubsamplingY: uint8(c.ssy)}
 			mi := &vp9dec.NeighborMi{InterpFilter: c.filter}
-			want := c.oracle(s.frame, c.srcW)
+			want, oob := c.oracle(s.frame, nil)
 
 			dNew := &VP9Decoder{}
 			dstNew := make([]byte, len(s.dst))
@@ -212,7 +206,7 @@ func TestPredictPlaneUnscaledMatchesGeneralAndLibvpx(t *testing.T) {
 			if !dOld.reconstructVP9InterPredictPlaneAt(c.params(s, pd, mi, dstOld), 0, 0, c.bw, c.bh, c.mv) {
 				t.Fatalf("general path refused %+v border=%v", c, border)
 			}
-			if got := blockOf(dstNew, s.dstStrd, c.x0, c.y0, c.bw, c.bh); !bytes.Equal(got, want) {
+			if got := blockOf(dstNew, s.dstStrd, c.x0, c.y0, c.bw, c.bh); !c.sameBlock(got, want, oob) {
 				t.Fatalf("new path differs from libvpx oracle: %+v border=%v", c, border)
 			}
 			if !bytes.Equal(dstNew, dstOld) {
@@ -242,12 +236,8 @@ func TestPredictPlaneGeneralCompoundAverageMatchesLibvpx(t *testing.T) {
 		if !(&VP9Decoder{}).reconstructVP9InterPredictPlaneAt(p, 0, 0, c.bw, c.bh, c.mv) {
 			t.Fatalf("general path refused %+v", c)
 		}
-		pred := c.oracle(s.frame, c.srcW)
-		want := make([]byte, len(pred))
-		for i := range pred {
-			want[i] = byte((int(first[i]) + int(pred[i]) + 1) >> 1)
-		}
-		if got := blockOf(s.dst, s.dstStrd, c.x0, c.y0, c.bw, c.bh); !bytes.Equal(got, want) {
+		want, oob := c.oracle(s.frame, first)
+		if got := blockOf(s.dst, s.dstStrd, c.x0, c.y0, c.bw, c.bh); !c.sameBlock(got, want, oob) {
 			t.Fatalf("compound average differs from libvpx: %+v", c)
 		}
 	}
@@ -277,14 +267,14 @@ func TestPredictPlaneBorderlessWholePelPastCropEdgeIsBounded(t *testing.T) {
 			s := c.setup(rand.New(rand.NewSource(7)), false)
 			pd := &vp9dec.MacroblockdPlane{}
 			mi := &vp9dec.NeighborMi{}
-			want := c.oracle(s.frame, c.srcW)
+			want, oob := c.oracle(s.frame, nil)
 
 			dst := make([]byte, len(s.dst))
 			if !(&VP9Decoder{}).vp9PredictPlaneUnscaled(nil, 0, mi, pd, dst, s.dstStrd, s.view, s.stride,
 				c.x0, c.y0, c.bw, c.bh, c.srcW, c.srcH, vp9dec.MV{}) {
 				t.Fatal("refused a block that libvpx predicts")
 			}
-			if got := blockOf(dst, s.dstStrd, c.x0, c.y0, c.bw, c.bh); !bytes.Equal(got, want) {
+			if got := blockOf(dst, s.dstStrd, c.x0, c.y0, c.bw, c.bh); !c.sameBlock(got, want, oob) {
 				t.Fatal("unscaled path: not the replicated edge")
 			}
 			dst2 := make([]byte, len(s.dst))
