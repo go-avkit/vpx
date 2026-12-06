@@ -5,6 +5,18 @@ import (
 	"github.com/go-avkit/vpx/internal/vp9/tables"
 )
 
+// vp9SourceWindowFits reports whether the w x h block whose top-left pixel is at column srcX and
+// offset srcOffset of a plane of stride srcStride and length srcLen lies wholly inside that plane,
+// without wrapping into the next row. libvpx skips build_mc_border for a whole-pel vector on a frame
+// whose size is a multiple of 8, because its reference always has a replicated 80-pixel border; a
+// reference without one (an external image) does not, and a block past the crop edge would read out
+// of range. Both inter-plane predictors test it so that case takes the edge-replicating path, whose
+// pixels are those libvpx's border holds.
+func vp9SourceWindowFits(srcX, srcOffset, srcStride, srcLen, w, h int) bool {
+	return srcX >= 0 && srcStride >= w && srcX <= srcStride-w && srcOffset >= 0 &&
+		srcOffset <= srcLen-w-(h-1)*srcStride
+}
+
 // vp9PredictPlaneUnscaled predicts one plane of a single-reference, unscaled, at least 8x8 inter
 // block. It is dec_build_inter_predictors of libvpx v1.17.0
 // (vp9/decoder/vp9_decodeframe.c) for is_scaled == 0, ref == 0, x == y == 0, w == bw, h == bh:
@@ -30,6 +42,11 @@ func (d *VP9Decoder) vp9PredictPlaneUnscaled(
 		d.markVP9Unsupported()
 		return true
 	}
+	// The block itself must start inside the plane; the edge handling below only repairs the part of
+	// its window that leaves the frame.
+	if x0 < 0 || y0 < 0 || y0*srcStride+x0 >= len(src) {
+		return false
+	}
 	mvCol := int(mv.Col) << uint(1-int(pd.SubsamplingX))
 	mvRow := int(mv.Row) << uint(1-int(pd.SubsamplingY))
 	subpelX := mvCol & (vp9dec.SubpelShifts - 1)
@@ -37,7 +54,8 @@ func (d *VP9Decoder) vp9PredictPlaneUnscaled(
 	srcX := x0 + mvCol>>vp9dec.SubpelBitsConst
 	srcY := y0 + mvRow>>vp9dec.SubpelBitsConst
 	srcOffset := srcY*srcStride + srcX
-	if mvCol != 0 || mvRow != 0 || (srcWidth&0x7) != 0 || (srcHeight&0x7) != 0 {
+	if mvCol != 0 || mvRow != 0 || (srcWidth&0x7) != 0 || (srcHeight&0x7) != 0 ||
+		!vp9SourceWindowFits(srcX, srcOffset, srcStride, len(src), bw, bh) {
 		x1 := srcX + bw
 		y1 := srcY + bh
 		extX0, extY0 := srcX, srcY

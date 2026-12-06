@@ -83,6 +83,12 @@ func vp9ModesPatches() []Patch {
 		unscaledPlanePatch(paramsLiteralPatch("\t\t\t\t", stall, common("len(dst) / dstStride", "len(src) / srcStride", false, true, false)).Old),
 		paramsLiteralPatch("\t\t\t", "", common("dstRows", "srcRows", true, true, true)),
 		paramsLiteralPatch("\t\t", "", common("dstRows", "srcRows", true, false, true)),
+		// A whole-pel vector on a frame whose size is a multiple of 8 skips the edge handling, which
+		// is sound only when the reference has a border; test the window against the plane so that a
+		// borderless reference takes the edge-replicating path (see vp9SourceWindowFits).
+		{"\tif scaled || scaledMV.Col != 0 || scaledMV.Row != 0 ||\n\t\t(srcWidth&0x7) != 0 || (srcHeight&0x7) != 0 {\n",
+			"\tif scaled || scaledMV.Col != 0 || scaledMV.Row != 0 ||\n\t\t(srcWidth&0x7) != 0 || (srcHeight&0x7) != 0 ||\n" +
+				"\t\t!vp9SourceWindowFits(srcX, srcOffset, srcStride, len(src), predW, predH) {\n"},
 	}
 }
 

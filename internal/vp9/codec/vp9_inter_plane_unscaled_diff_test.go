@@ -1,0 +1,393 @@
+package codec
+
+import (
+	"bytes"
+	"go/ast"
+	"go/parser"
+	"go/token"
+	"math/rand"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/go-avkit/vpx/internal/vp9/common"
+	vp9dec "github.com/go-avkit/vpx/internal/vp9/decoder"
+	"github.com/go-avkit/vpx/internal/vp9/tables"
+)
+
+// The oracle is libvpx v1.17.0 dec_build_inter_predictors (vp9/decoder/vp9_decodeframe.c) for an
+// unscaled reference: the 8-tap separable convolution (vpx_convolve8_c: horizontal pass rounded
+// and clamped to 8 bits, then vertical) of a source in which build_mc_border has replicated the
+// frame's edge pixels without limit.
+func clampInt(v, lo, hi int) int { return max(lo, min(v, hi)) }
+
+type diffCase struct {
+	W, H, ss, ssy       int
+	bsize               common.BlockSize
+	miRow, miCol        int
+	mv                  vp9dec.MV
+	filter              uint8
+	x0, y0, bw, bh      int
+	srcW, srcH          int
+	srcStride, srcAlloc int
+}
+
+// oracle predicts the block into a bw*bh array.
+func (c *diffCase) oracle(frame []byte, fstride int) []byte {
+	mvx := int(c.mv.Col) * (2 >> c.ss)
+	mvy := int(c.mv.Row) * (2 >> c.ssy)
+	sx, sy := mvx&15, mvy&15
+	bx := c.x0 + mvx>>4
+	by := c.y0 + mvy>>4
+	k := tables.FilterKernels[c.filter]
+	px := func(x, y int) int {
+		return int(frame[clampInt(y, 0, c.srcH-1)*fstride+clampInt(x, 0, c.srcW-1)])
+	}
+	mid := make([]int, c.bw*(c.bh+7))
+	for r := 0; r < c.bh+7; r++ {
+		for x := 0; x < c.bw; x++ {
+			sum := 0
+			for t := 0; t < 8; t++ {
+				sum += int(k[sx][t]) * px(bx+x+t-3, by+r-3)
+			}
+			mid[r*c.bw+x] = clampInt((sum+64)>>7, 0, 255)
+		}
+	}
+	out := make([]byte, c.bw*c.bh)
+	for y := 0; y < c.bh; y++ {
+		for x := 0; x < c.bw; x++ {
+			sum := 0
+			for t := 0; t < 8; t++ {
+				sum += int(k[sy][t]) * mid[(y+t)*c.bw+x]
+			}
+			out[y*c.bw+x] = byte(clampInt((sum+64)>>7, 0, 255))
+		}
+	}
+	return out
+}
+
+func randomDiffCase(rng *rand.Rand) (diffCase, bool) {
+	var c diffCase
+	c.W = 8 + rng.Intn(128)
+	c.H = 8 + rng.Intn(128)
+	if rng.Intn(2) == 0 { // multiples of 8: libvpx skips build_mc_border for a whole-pel vector
+		c.W &^= 7
+		c.H &^= 7
+	}
+	c.ss, c.ssy = rng.Intn(2), rng.Intn(2)
+	c.bsize = common.BlockSize(int(common.Block8x8) + rng.Intn(int(common.BlockSizes)-int(common.Block8x8)))
+	c.miCol = rng.Intn((c.W + 7) >> 3)
+	c.miRow = rng.Intn((c.H + 7) >> 3)
+	pd := &vp9dec.MacroblockdPlane{SubsamplingX: uint8(c.ss), SubsamplingY: uint8(c.ssy)}
+	pb := vp9dec.GetPlaneBlockSize(c.bsize, pd)
+	if pb >= common.BlockSizes {
+		return c, false
+	}
+	c.bw = int(common.Num4x4BlocksWideLookup[pb]) * 4
+	c.bh = int(common.Num4x4BlocksHighLookup[pb]) * 4
+	c.x0 = (c.miCol * common.MiSize) >> c.ss
+	c.y0 = (c.miRow * common.MiSize) >> c.ssy
+	c.srcW = (c.W + (1 << c.ss) - 1) >> c.ss
+	c.srcH = (c.H + (1 << c.ssy) - 1) >> c.ssy
+	c.filter = uint8(rng.Intn(4))
+	span := [...]int{64, 1024, 16383}[rng.Intn(3)]
+	rv := func() int16 {
+		v := rng.Intn(2*span+1) - span
+		if rng.Intn(4) == 0 {
+			v &^= 7 // whole-pel in luma
+		}
+		return int16(v)
+	}
+	c.mv = vp9dec.MV{Row: rv(), Col: rv()}
+	return c, true
+}
+
+// planeSetup builds the reference plane for a case: tight (stride = width, no border, as an
+// external image) or with a replicated border of 32 pixels around it.
+type planeSetup struct {
+	frame   []byte // srcW x srcH, stride srcW: what the oracle reads
+	view    []byte // what the predictor is given as `src`
+	stride  int
+	ref     *vp9ReferenceFrame
+	dst     []byte
+	dstStrd int
+}
+
+func (c *diffCase) setup(rng *rand.Rand, border bool) *planeSetup {
+	s := &planeSetup{frame: make([]byte, c.srcW*c.srcH)}
+	rng.Read(s.frame)
+	if !border {
+		s.view, s.stride = s.frame, c.srcW
+	} else {
+		const b = 32
+		stride := c.srcW + 2*b
+		full := make([]byte, stride*(c.srcH+2*b))
+		for y := -b; y < c.srcH+b; y++ {
+			for x := -b; x < c.srcW+b; x++ {
+				full[(y+b)*stride+x+b] = s.frame[clampInt(y, 0, c.srcH-1)*c.srcW+clampInt(x, 0, c.srcW-1)]
+			}
+		}
+		origin := b*stride + b
+		s.view, s.stride = full[origin:], stride
+		s.ref = &vp9ReferenceFrame{internal: &vp9InternalFrameLease{yFull: full},
+			yOrigin: int32(origin), yBorder: b, valid: true}
+	}
+	s.dstStrd = c.x0 + c.bw + 8
+	s.dst = make([]byte, s.dstStrd*(c.y0+c.bh+2))
+	return s
+}
+
+func (c *diffCase) params(s *planeSetup, pd *vp9dec.MacroblockdPlane, mi *vp9dec.NeighborMi, dst []byte) *vp9InterPredictPlaneParams {
+	p := &vp9InterPredictPlaneParams{
+		hdr: &vp9dec.UncompressedHeader{Width: uint32(c.W), Height: uint32(c.H)},
+		pd:  pd, mi: mi, dst: dst, src: s.view, bsize: c.bsize, miRow: c.miRow, miCol: c.miCol,
+		srcBaseX: c.x0, srcBaseY: c.y0, dstBaseX: c.x0, dstBaseY: c.y0, bw: c.bw, bh: c.bh,
+		dstStride: s.dstStrd, dstRows: len(dst) / s.dstStrd, srcStride: s.stride,
+		srcRows: len(s.view) / s.stride, srcWidth: c.srcW, srcHeight: c.srcH,
+	}
+	if s.ref != nil {
+		p.srcFull, p.srcOrigin = s.ref.internal.yFull, int(s.ref.yOrigin)
+		p.srcBorderX, p.srcBorderY = int(s.ref.yBorder), int(s.ref.yBorder)
+	}
+	return p
+}
+
+func blockOf(dst []byte, stride, x0, y0, bw, bh int) []byte {
+	out := make([]byte, 0, bw*bh)
+	for y := 0; y < bh; y++ {
+		out = append(out, dst[(y0+y)*stride+x0:(y0+y)*stride+x0+bw]...)
+	}
+	return out
+}
+
+func diffCaseCount() int {
+	if testing.Short() {
+		return 4000
+	}
+	return 60000
+}
+
+// The new unscaled plane predictor, the general predictor and the libvpx oracle agree on random
+// frames, block sizes (4:4:4, 4:2:0, 4:4:0 and 4:2:2 chroma), filters and vectors up to +-16383,
+// with and without a reference border, including blocks past the frame edges (where
+// build_mc_border runs) and whole-pel vectors on frames whose size is a multiple of 8.
+func TestPredictPlaneUnscaledMatchesGeneralAndLibvpx(t *testing.T) {
+	rng := rand.New(rand.NewSource(1517))
+	ran := 0
+	for ran < diffCaseCount() {
+		c, ok := randomDiffCase(rng)
+		if !ok {
+			continue
+		}
+		ran++
+		for _, border := range []bool{false, true} {
+			s := c.setup(rng, border)
+			pd := &vp9dec.MacroblockdPlane{SubsamplingX: uint8(c.ss), SubsamplingY: uint8(c.ssy)}
+			mi := &vp9dec.NeighborMi{InterpFilter: c.filter}
+			want := c.oracle(s.frame, c.srcW)
+
+			dNew := &VP9Decoder{}
+			dstNew := make([]byte, len(s.dst))
+			if !dNew.vp9PredictPlaneUnscaled(s.ref, 0, mi, pd, dstNew, s.dstStrd, s.view, s.stride,
+				c.x0, c.y0, c.bw, c.bh, c.srcW, c.srcH, c.mv) {
+				t.Fatalf("new path refused %+v border=%v", c, border)
+			}
+			dstOld := make([]byte, len(s.dst))
+			dOld := &VP9Decoder{}
+			if !dOld.reconstructVP9InterPredictPlaneAt(c.params(s, pd, mi, dstOld), 0, 0, c.bw, c.bh, c.mv) {
+				t.Fatalf("general path refused %+v border=%v", c, border)
+			}
+			if got := blockOf(dstNew, s.dstStrd, c.x0, c.y0, c.bw, c.bh); !bytes.Equal(got, want) {
+				t.Fatalf("new path differs from libvpx oracle: %+v border=%v", c, border)
+			}
+			if !bytes.Equal(dstNew, dstOld) {
+				t.Fatalf("new path differs from the general path: %+v border=%v", c, border)
+			}
+		}
+	}
+}
+
+// Compound prediction (the second reference averages into the first: ROUND_POWER_OF_TWO(a+b, 1))
+// is reachable only through the general predictor; it matches the oracle.
+func TestPredictPlaneGeneralCompoundAverageMatchesLibvpx(t *testing.T) {
+	rng := rand.New(rand.NewSource(1518))
+	for ran := 0; ran < diffCaseCount()/4; {
+		c, ok := randomDiffCase(rng)
+		if !ok {
+			continue
+		}
+		ran++
+		s := c.setup(rng, rng.Intn(2) == 0)
+		pd := &vp9dec.MacroblockdPlane{SubsamplingX: uint8(c.ss), SubsamplingY: uint8(c.ssy)}
+		mi := &vp9dec.NeighborMi{InterpFilter: c.filter}
+		rng.Read(s.dst)
+		first := blockOf(s.dst, s.dstStrd, c.x0, c.y0, c.bw, c.bh)
+		p := c.params(s, pd, mi, s.dst)
+		p.avg = 1
+		if !(&VP9Decoder{}).reconstructVP9InterPredictPlaneAt(p, 0, 0, c.bw, c.bh, c.mv) {
+			t.Fatalf("general path refused %+v", c)
+		}
+		pred := c.oracle(s.frame, c.srcW)
+		want := make([]byte, len(pred))
+		for i := range pred {
+			want[i] = byte((int(first[i]) + int(pred[i]) + 1) >> 1)
+		}
+		if got := blockOf(s.dst, s.dstStrd, c.x0, c.y0, c.bw, c.bh); !bytes.Equal(got, want) {
+			t.Fatalf("compound average differs from libvpx: %+v", c)
+		}
+	}
+}
+
+// A whole-pel vector, on a frame whose size is a multiple of 8, with a block that reaches past the
+// crop edge of a reference that has no border: libvpx reads its replicated border; a plane without
+// one must be extended, never read out of range (before this was bounded it panicked in
+// pixel.CopyBlock, or read the next row).
+func TestPredictPlaneBorderlessWholePelPastCropEdgeIsBounded(t *testing.T) {
+	for _, tc := range []struct {
+		name         string
+		size         int // the frame is size x size, a multiple of 8
+		x0, y0, w, h int // an aligned block, as the bitstream places it
+		bsize        common.BlockSize
+	}{
+		{"64x64 over a 40x40 frame", 40, 0, 0, 64, 64, common.Block64x64},
+		{"right edge", 72, 64, 0, 64, 64, common.Block64x64},
+		{"bottom edge", 72, 0, 64, 64, 64, common.Block64x64},
+		{"corner", 72, 64, 64, 32, 32, common.Block32x32},
+		{"16x16 over a 8x8 frame", 8, 0, 0, 16, 16, common.Block16x16},
+		{"in frame", 64, 0, 0, 64, 64, common.Block64x64},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			c := diffCase{W: tc.size, H: tc.size, srcW: tc.size, srcH: tc.size, x0: tc.x0, y0: tc.y0,
+				bw: tc.w, bh: tc.h, bsize: tc.bsize, miRow: tc.y0 / 8, miCol: tc.x0 / 8}
+			s := c.setup(rand.New(rand.NewSource(7)), false)
+			pd := &vp9dec.MacroblockdPlane{}
+			mi := &vp9dec.NeighborMi{}
+			want := c.oracle(s.frame, c.srcW)
+
+			dst := make([]byte, len(s.dst))
+			if !(&VP9Decoder{}).vp9PredictPlaneUnscaled(nil, 0, mi, pd, dst, s.dstStrd, s.view, s.stride,
+				c.x0, c.y0, c.bw, c.bh, c.srcW, c.srcH, vp9dec.MV{}) {
+				t.Fatal("refused a block that libvpx predicts")
+			}
+			if got := blockOf(dst, s.dstStrd, c.x0, c.y0, c.bw, c.bh); !bytes.Equal(got, want) {
+				t.Fatal("unscaled path: not the replicated edge")
+			}
+			dst2 := make([]byte, len(s.dst))
+			if !(&VP9Decoder{}).reconstructVP9InterPredictPlaneAt(c.params(s, pd, mi, dst2), 0, 0, c.bw, c.bh, vp9dec.MV{}) {
+				t.Fatal("general path refused a block that libvpx predicts")
+			}
+			if !bytes.Equal(dst, dst2) {
+				t.Fatal("general path differs from the unscaled path")
+			}
+		})
+	}
+}
+
+func TestVP9SourceWindowFits(t *testing.T) {
+	const big = int(^uint(0) >> 1)
+	for _, tc := range []struct {
+		name                       string
+		srcX, off, stride, n, w, h int
+		want                       bool
+	}{
+		{"inside", 8, 8, 64, 64 * 64, 16, 16, true},
+		{"exact end", 48, 48 + 48*64, 64, 64 * 64, 16, 16, true},
+		{"one row short", 48, 48 + 49*64, 64, 64 * 64, 16, 16, false},
+		{"past the stride", 56, 56, 64, 64 * 64, 16, 16, false},
+		{"negative column", -1, 0, 64, 64 * 64, 8, 8, false},
+		{"negative offset", 0, -1, 64, 64 * 64, 8, 8, false},
+		{"stride below width", 0, 0, 4, 64, 8, 8, false},
+		{"huge offset does not overflow", 0, big, 64, 64 * 64, 8, 8, false},
+		{"huge stride does not overflow", 0, 0, big, 64, 8, 8, false},
+	} {
+		if got := vp9SourceWindowFits(tc.srcX, tc.off, tc.stride, tc.n, tc.w, tc.h); got != tc.want {
+			t.Errorf("%s: %v, want %v", tc.name, got, tc.want)
+		}
+	}
+}
+
+// The dispatch condition, both ways, read from the source: vp9PredictPlaneUnscaled is called once,
+// and only in reconstructVP9InterPredictBlock, below the high-bit-depth return and inside the
+// conditions single reference, at least 8x8, all planes, reference the size of the frame (not
+// scaled). Compound, sub-8x8, scaled and high-bit-depth blocks therefore take the general path.
+func TestUnscaledPlaneDispatchCondition(t *testing.T) {
+	fset := token.NewFileSet()
+	files, err := filepath.Glob("*.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	calls := 0
+	for _, name := range files {
+		if strings.HasSuffix(name, "_test.go") {
+			continue
+		}
+		f, err := parser.ParseFile(fset, name, nil, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, decl := range f.Decls {
+			fn, ok := decl.(*ast.FuncDecl)
+			if !ok || fn.Body == nil {
+				continue
+			}
+			var conds []string
+			var stack []ast.Node
+			ast.Inspect(fn.Body, func(n ast.Node) bool {
+				if n == nil {
+					stack = stack[:len(stack)-1]
+					return true
+				}
+				stack = append(stack, n)
+				call, ok := n.(*ast.CallExpr)
+				if !ok {
+					return true
+				}
+				sel, ok := call.Fun.(*ast.SelectorExpr)
+				if !ok || sel.Sel.Name != "vp9PredictPlaneUnscaled" {
+					return true
+				}
+				calls++
+				if fn.Name.Name != "reconstructVP9InterPredictBlock" {
+					t.Errorf("%s calls vp9PredictPlaneUnscaled", fn.Name.Name)
+				}
+				src, _ := os.ReadFile(name)
+				for _, s := range stack {
+					if is, ok := s.(*ast.IfStmt); ok {
+						conds = append(conds, string(src[fset.Position(is.Cond.Pos()).Offset:fset.Position(is.Cond.End()).Offset]))
+					}
+				}
+				// The high-bit-depth branch is an earlier top-level statement that returns.
+				highbd := false
+				for _, st := range fn.Body.List {
+					if st.Pos() >= stack[1].Pos() && st.End() <= stack[1].End() {
+						break
+					}
+					if is, ok := st.(*ast.IfStmt); ok {
+						c := string(src[fset.Position(is.Cond.Pos()).Offset:fset.Position(is.Cond.End()).Offset])
+						if strings.Contains(c, "BitDepth > vp9dec.Bits8") {
+							highbd = true
+						}
+					}
+				}
+				if !highbd {
+					t.Errorf("no high-bit-depth early return before the call")
+				}
+				return true
+			})
+			if fn.Name.Name == "reconstructVP9InterPredictBlock" && len(conds) > 0 {
+				all := strings.Join(conds, " && ")
+				for _, want := range []string{"nrefs == 1", "mi.SbType >= common.Block8x8",
+					"d.predictPlaneMode == vp9PredictAllPlanes",
+					"ref.img.Width == int(hdr.Width)", "ref.img.Height == int(hdr.Height)"} {
+					if !strings.Contains(all, want) {
+						t.Errorf("the call is not guarded by %q (guards: %s)", want, all)
+					}
+				}
+			}
+		}
+	}
+	if calls != 1 {
+		t.Errorf("vp9PredictPlaneUnscaled is called %d times, want 1", calls)
+	}
+}
