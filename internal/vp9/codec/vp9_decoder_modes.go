@@ -1492,7 +1492,8 @@ func (d *VP9Decoder) reconstructVP9InterPredictPlaneAt(
 	srcHeight := p.srcHeight
 	srcOffset := srcY*srcStride + srcX
 	if scaled || scaledMV.Col != 0 || scaledMV.Row != 0 ||
-		(srcWidth&0x7) != 0 || (srcHeight&0x7) != 0 {
+		(srcWidth&0x7) != 0 || (srcHeight&0x7) != 0 ||
+		!vp9SourceWindowFits(srcX, srcOffset, srcStride, len(src), predW, predH) {
 		x1 := ((srcX16 + (predW-1)*xStepQ4) >> vp9dec.SubpelBitsConst) + 1
 		y1 := ((srcY16 + (predH-1)*yStepQ4) >> vp9dec.SubpelBitsConst) + 1
 		extX0, extY0 := srcX, srcY
