@@ -124,6 +124,29 @@ func TestConvolveUnscaledRefusalGuards(t *testing.T) {
 	check("offset 2 before", vp9ConvolveUnscaled(dst, 8, src, 64, 2, 8, 0, k, 8, 8, false), false)
 }
 
+// The 2-D intermediate holds 64 x 71: a larger block is refused, 64 x 64 is predicted.
+func TestConvolveUnscaledRefuses2DBlockLargerThanTheIntermediate(t *testing.T) {
+	const stride = 160
+	src := make([]byte, stride*160)
+	dst := make([]byte, 128*128)
+	k := tables.FilterKernels[0]
+	off := 3*stride + 3
+	for _, c := range []struct {
+		w, h int
+		want bool
+	}{{64, 64, true}, {65, 8, false}, {8, 65, false}, {64, 65, false}} {
+		got, panicked := func() (ok, p bool) {
+			defer func() { p = recover() != nil }()
+			return vp9ConvolveUnscaled(dst, 128, src, stride, off, 8, 8, k, c.w, c.h, false), false
+		}()
+		if panicked {
+			t.Errorf("2-D %dx%d: panicked instead of returning false", c.w, c.h)
+		} else if got != c.want {
+			t.Errorf("2-D %dx%d: returned %v, want %v", c.w, c.h, got, c.want)
+		}
+	}
+}
+
 // A window that does not fit is refused, not predicted from a wrapped offset.
 func TestConvolveUnscaledRefusesOffsetBeforePlane(t *testing.T) {
 	src := make([]byte, 64*64)
