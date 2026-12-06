@@ -1,0 +1,110 @@
+package codec
+
+import (
+	"testing"
+
+	vp9dec "github.com/go-avkit/vpx/internal/vp9/decoder"
+)
+
+// planeFixture is a 64x64 reference plane holding the ramp 4*x (so a half-pel filter of it is
+// 4*x+2 inside the frame) and a destination of the same size.
+type planeFixture struct {
+	d      *VP9Decoder
+	mi     *vp9dec.NeighborMi
+	pd     *vp9dec.MacroblockdPlane
+	src    []byte
+	dst    []byte
+	stride int
+}
+
+func newPlaneFixture() *planeFixture {
+	const n = 64
+	f := &planeFixture{
+		d: &VP9Decoder{}, mi: &vp9dec.NeighborMi{}, pd: &vp9dec.MacroblockdPlane{},
+		src: make([]byte, n*n), dst: make([]byte, n*n), stride: n,
+	}
+	for y := range n {
+		for x := range n {
+			f.src[y*n+x] = byte(4 * x)
+		}
+	}
+	return f
+}
+
+func (f *planeFixture) predict(x0, y0, bw, bh int, mv vp9dec.MV) bool {
+	return f.d.vp9PredictPlaneUnscaled(nil, 0, f.mi, f.pd, f.dst, f.stride, f.src, f.stride,
+		x0, y0, bw, bh, 64, 64, mv)
+}
+
+// A whole-pel vector copies the shifted source window.
+func TestPredictPlaneUnscaledWholePelCopies(t *testing.T) {
+	f := newPlaneFixture()
+	if !f.predict(8, 8, 8, 8, vp9dec.MV{Col: 8}) { // 8/8 pel = one pixel to the right
+		t.Fatal("predict refused an in-frame block")
+	}
+	for y := range 8 {
+		for x := range 8 {
+			if got, want := f.dst[(8+y)*f.stride+8+x], f.src[(8+y)*f.stride+8+x+1]; got != want {
+				t.Fatalf("(%d,%d): %d, want %d", x, y, got, want)
+			}
+		}
+	}
+}
+
+// A half-pel vector filters: the ramp 4*x becomes 4*x+2.
+func TestPredictPlaneUnscaledHalfPelFilters(t *testing.T) {
+	f := newPlaneFixture()
+	if !f.predict(8, 8, 8, 8, vp9dec.MV{Col: 4}) {
+		t.Fatal("predict refused an in-frame block")
+	}
+	for x := range 8 {
+		got, want := int(f.dst[8*f.stride+8+x]), 4*(8+x)+2
+		if got < want-1 || got > want+1 {
+			t.Fatalf("x=%d: %d, want %d +-1", x, got, want)
+		}
+	}
+}
+
+// A switchable filter index is not a kernel: the block is marked unsupported and nothing is read.
+func TestPredictPlaneUnscaledSwitchableIsUnsupported(t *testing.T) {
+	f := newPlaneFixture()
+	f.mi.InterpFilter = uint8(vp9dec.InterpSwitchable)
+	if !f.predict(8, 8, 8, 8, vp9dec.MV{Col: 4}) {
+		t.Fatal("predict returned false for an unsupported filter, which the caller reads as a bad stream")
+	}
+	if !f.d.unsupportedReconstruct {
+		t.Error("the decoder was not marked unsupported")
+	}
+	for i, v := range f.dst {
+		if v != 0 {
+			t.Fatalf("dst[%d] = %d written for an unsupported filter", i, v)
+		}
+	}
+}
+
+// A source offset outside the plane is refused, below as well as above.
+func TestPredictPlaneUnscaledRefusesOffsetOutsideSource(t *testing.T) {
+	for _, c := range []struct {
+		name   string
+		x0, y0 int
+	}{
+		{"before the plane", -1, 0},
+		{"after the plane", 0, 64},
+	} {
+		f := newPlaneFixture()
+		if f.predict(c.x0, c.y0, 8, 8, vp9dec.MV{}) {
+			t.Errorf("%s: accepted", c.name)
+		}
+	}
+}
+
+// A window of non-positive width that leaves the frame cannot be extended and is refused.
+func TestPredictPlaneUnscaledRefusesEmptyExtension(t *testing.T) {
+	f := newPlaneFixture()
+	if f.predict(100, 8, -4, 8, vp9dec.MV{Col: 8}) {
+		t.Error("a window of negative width was accepted")
+	}
+	if f.predict(8, 100, 8, -4, vp9dec.MV{Row: 8}) {
+		t.Error("a window of negative height was accepted")
+	}
+}
