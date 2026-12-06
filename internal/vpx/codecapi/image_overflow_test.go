@@ -24,11 +24,15 @@ func TestPlaneLenSaturatesOnOverflow(t *testing.T) {
 }
 
 func TestValidForEncodeRefusesWrappingStride(t *testing.T) {
+	// Every plane's stride must wrap on its own, or another plane's check refuses the image and the
+	// test passes without the fix. Luma: 8 rows after the first -> 2^k wraps to 0. Chroma (5 rows,
+	// 4 after the first): 4*(MaxInt/4+1) = 2^(bits-1) wraps negative.
 	stride := math.MaxInt/8 + 1
+	cstride := math.MaxInt/4 + 1
 	img := Image{
 		Width: 8, Height: 9,
 		Y: make([]byte, 64), U: make([]byte, 64), V: make([]byte, 64),
-		YStride: stride, UStride: stride, VStride: stride,
+		YStride: stride, UStride: cstride, VStride: cstride,
 	}
 	if img.ValidForEncode(8, 9) {
 		t.Error("ValidForEncode accepted a 64-byte plane for a wrapping stride")
