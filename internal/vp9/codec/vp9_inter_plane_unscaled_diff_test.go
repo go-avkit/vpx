@@ -100,11 +100,22 @@ func randomDiffCase(rng *rand.Rand) (diffCase, bool) {
 		return int16(v)
 	}
 	c.mv = vp9dec.MV{Row: rv(), Col: rv()}
+	// A share of the cases is exactly whole-pel (mv = 0) or whole-pel on one axis, so that every
+	// kernel choice (copy, horizontal only, vertical only, 2-D) and the whole-pel shortcut of
+	// the unscaled path are reached even in the short run.
+	switch rng.Intn(8) {
+	case 0, 1:
+		c.mv = vp9dec.MV{}
+	case 2:
+		c.mv.Row = 0
+	case 3:
+		c.mv.Col = 0
+	}
 	return c, true
 }
 
 // planeSetup builds the reference plane for a case: tight (stride = width, no border, as an
-// external image) or with a replicated border of 32 pixels around it.
+// external image) or with a replicated border of 80 pixels around it.
 type planeSetup struct {
 	frame   []byte // srcW x srcH, stride srcW: what the oracle reads
 	view    []byte // what the predictor is given as `src`
@@ -120,7 +131,10 @@ func (c *diffCase) setup(rng *rand.Rand, border bool) *planeSetup {
 	if !border {
 		s.view, s.stride = s.frame, c.srcW
 	} else {
-		const b = 32
+		// A whole-pel 64-wide block may overhang the frame by up to 56 pixels (plus 8 taps). The
+		// decoder's own border is 32: pixels past it are outside the visible frame and never
+		// displayed or referenced, so the oracle comparison needs a border that covers the overhang.
+		const b = 80
 		stride := c.srcW + 2*b
 		full := make([]byte, stride*(c.srcH+2*b))
 		for y := -b; y < c.srcH+b; y++ {
@@ -356,9 +370,17 @@ func TestUnscaledPlaneDispatchCondition(t *testing.T) {
 					t.Errorf("%s calls vp9PredictPlaneUnscaled", fn.Name.Name)
 				}
 				src, _ := os.ReadFile(name)
-				for _, s := range stack {
+				for i, s := range stack {
 					if is, ok := s.(*ast.IfStmt); ok {
-						conds = append(conds, string(src[fset.Position(is.Cond.Pos()).Offset:fset.Position(is.Cond.End()).Offset]))
+						cond := string(src[fset.Position(is.Cond.Pos()).Offset:fset.Position(is.Cond.End()).Offset])
+						if i+1 < len(stack) && stack[i+1] == ast.Node(is.Cond) {
+							continue // the call is the condition itself (`if !d.vp9PredictPlaneUnscaled(...)`)
+						}
+						// The call must sit in the then-branch: in an else it runs when the guard fails.
+						if i+1 < len(stack) && stack[i+1] != ast.Node(is.Body) {
+							t.Errorf("the call is not in the then-branch of `if %s`", cond)
+						}
+						conds = append(conds, cond)
 					}
 				}
 				// The high-bit-depth branch is an earlier top-level statement that returns.
@@ -369,8 +391,12 @@ func TestUnscaledPlaneDispatchCondition(t *testing.T) {
 					}
 					if is, ok := st.(*ast.IfStmt); ok {
 						c := string(src[fset.Position(is.Cond.Pos()).Offset:fset.Position(is.Cond.End()).Offset])
-						if strings.Contains(c, "BitDepth > vp9dec.Bits8") {
-							highbd = true
+						if strings.Contains(c, "BitDepth > vp9dec.Bits8") && !strings.HasPrefix(c, "!") &&
+							!strings.Contains(c, "||") && len(is.Body.List) > 0 {
+							// The branch must return: falling through would reach the call.
+							if _, ret := is.Body.List[len(is.Body.List)-1].(*ast.ReturnStmt); ret {
+								highbd = true
+							}
 						}
 					}
 				}
@@ -379,13 +405,25 @@ func TestUnscaledPlaneDispatchCondition(t *testing.T) {
 				}
 				return true
 			})
-			if fn.Name.Name == "reconstructVP9InterPredictBlock" && len(conds) > 0 {
-				all := strings.Join(conds, " && ")
+			if fn.Name.Name == "reconstructVP9InterPredictBlock" {
+				if len(conds) == 0 {
+					t.Errorf("the call is not inside any if")
+				}
+				// Each required guard must appear, unnegated, in an enclosing condition with no
+				// disjunction (an || would let the call run without the guard).
 				for _, want := range []string{"nrefs == 1", "mi.SbType >= common.Block8x8",
 					"d.predictPlaneMode == vp9PredictAllPlanes",
 					"ref.img.Width == int(hdr.Width)", "ref.img.Height == int(hdr.Height)"} {
-					if !strings.Contains(all, want) {
-						t.Errorf("the call is not guarded by %q (guards: %s)", want, all)
+					found := false
+					for _, c := range conds {
+						i := strings.Index(c, want)
+						if i >= 0 && !strings.Contains(c, "||") && !strings.HasPrefix(c, "!") &&
+							!(i > 0 && c[i-1] == '!') {
+							found = true
+						}
+					}
+					if !found {
+						t.Errorf("the call is not guarded by %q (guards: %s)", want, strings.Join(conds, " && "))
 					}
 				}
 			}
