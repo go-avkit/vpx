@@ -13,8 +13,14 @@ import (
 // of range. Both inter-plane predictors test it so that case takes the edge-replicating path, whose
 // pixels are those libvpx's border holds.
 func vp9SourceWindowFits(srcX, srcOffset, srcStride, srcLen, w, h int) bool {
-	return srcX >= 0 && srcStride >= w && srcX <= srcStride-w && srcOffset >= 0 &&
-		srcOffset <= srcLen-w-(h-1)*srcStride
+	if srcX < 0 || w < 0 || h < 1 || srcStride < w || srcX > srcStride-w || srcOffset < 0 || srcLen < w {
+		return false
+	}
+	// (h-1)*srcStride must not wrap: any value above srcLen cannot fit anyway.
+	if h > 1 && srcStride > srcLen/(h-1) {
+		return false
+	}
+	return srcOffset <= srcLen-w-(h-1)*srcStride
 }
 
 // vp9PredictPlaneUnscaled predicts one plane of a single-reference, unscaled, at least 8x8 inter

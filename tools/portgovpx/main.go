@@ -427,7 +427,12 @@ var Patches = map[string][]Patch{
 	"internal/vpx/buffers/aligned.go": {
 		{"\tv--\n\tv |= v >> 1\n\tv |= v >> 2\n\tv |= v >> 4\n\tv |= v >> 8\n\tv |= v >> 16\n\tv |= v >> 32\n\treturn v + 1\n",
 			"\t// Changed from govpx v0.5.3, whose `v >> 32` does not compile where int is 32 bits.\n\treturn 1 << bits.Len(uint(v-1))\n"},
-		{"import (\n\t\"reflect\"", "import (\n\t\"math/bits\"\n\t\"reflect\""},
+		{"import (\n\t\"reflect\"", "import (\n\t\"math\"\n\t\"math/bits\"\n\t\"reflect\""},
+		// govpx's stride*(rows-1)+width wraps for a huge stride, so a short buffer passed the
+		// `len(buf) >= PlaneLen(...)` checks. A length that does not fit an int is reported as
+		// math.MaxInt, which no slice reaches.
+		{"\treturn stride*(rows-1) + visibleWidth\n}\n",
+			"\tif stride > 0 && rows-1 > (math.MaxInt-visibleWidth)/stride {\n\t\treturn math.MaxInt\n\t}\n\treturn stride*(rows-1) + visibleWidth\n}\n"},
 	},
 	// The VP9 loop filters of the amd64 port come from go-videodsp/kernels.
 	"internal/vp9/dsp/loopfilter_thr.go": lfKernelPatches(),

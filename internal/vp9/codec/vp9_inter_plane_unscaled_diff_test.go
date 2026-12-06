@@ -300,6 +300,9 @@ func TestVP9SourceWindowFits(t *testing.T) {
 		{"stride below width", 0, 0, 4, 64, 8, 8, false},
 		{"huge offset does not overflow", 0, big, 64, 64 * 64, 8, 8, false},
 		{"huge stride does not overflow", 0, 0, big, 64, 8, 8, false},
+		// (h-1)*stride is exactly 2^bits, which wraps to 0 and would pass the bound.
+		{"stride times rows wraps to zero", 0, 0, big/8 + 1, 64, 8, 17, false},
+		{"stride times rows wraps to a small value", 0, 0, big/4 + 2, 64, 8, 5, false},
 	} {
 		if got := vp9SourceWindowFits(tc.srcX, tc.off, tc.stride, tc.n, tc.w, tc.h); got != tc.want {
 			t.Errorf("%s: %v, want %v", tc.name, got, tc.want)
