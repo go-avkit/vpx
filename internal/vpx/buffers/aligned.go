@@ -11,6 +11,7 @@
 package buffers
 
 import (
+	"math"
 	"math/bits"
 	"reflect"
 )
@@ -133,6 +134,9 @@ func RoundUp(v, align int) int {
 func PlaneLen(stride, rows, visibleWidth int) int {
 	if rows <= 0 {
 		return 0
+	}
+	if stride > 0 && rows-1 > (math.MaxInt-visibleWidth)/stride {
+		return math.MaxInt
 	}
 	return stride*(rows-1) + visibleWidth
 }
