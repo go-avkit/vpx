@@ -8,7 +8,12 @@ import (
 	"github.com/go-avkit/vpx/internal/vpx/buffers"
 )
 
-// vp9ConvolveUnscaled predicts a w x h block of an unscaled reference the way libvpx's
+const (
+	vp9ConvMaxW    = 64
+	vp9ConvTmpSize = vp9ConvMaxW * (vp9ConvMaxW + 7) // the 2-D intermediate: h+7 rows of w
+)
+
+// vp9ConvolveUnscaledTmp predicts a w x h block of an unscaled reference the way libvpx's
 // sf->predict[subpel_x != 0][subpel_y != 0][avg] does: it picks the kernel from the two
 // fractional-position flags and the average flag, and calls it once.
 //
@@ -18,13 +23,13 @@ import (
 // touching dst, and panics when it does not fit, so a caller that cannot prove the window itself
 // gets false instead: the offset must not precede the plane.
 //
-// The 2-D forms run a horizontal pass into a stack block, then the vertical pass, with the
+// The 2-D forms run a horizontal pass into tmp (the decoder's convTmp), then the vertical pass, with the
 // average (dst + res + 1) >> 1 applied in that second pass: a compound 2-D prediction is two
 // passes, not three.
-func vp9ConvolveUnscaled(
+func vp9ConvolveUnscaledTmp(
 	dst []byte, dstStride int, src []byte, srcStride, srcOffset int,
 	subpelX, subpelY int, filter *[tables.SubpelShifts][tables.SubpelTaps]int16,
-	w, h int, avg bool,
+	w, h int, avg bool, tmp *[vp9ConvTmpSize]byte,
 ) bool {
 	offX, offY := 0, 0
 	if subpelX != 0 {
@@ -60,10 +65,21 @@ func vp9ConvolveUnscaled(
 			mc.VP9Convolve8V(dst, dstStride, src, off, srcStride, &filter[subpelY], w, h)
 		}
 	default:
+		// mc.VP9Convolve8 keeps its intermediate block in a 64 x 71 stack array that Go
+		// zeroes on every call (4544 bytes, about 8 % of the 1-tile clip in perf annotate:
+		// one rep stos). Two exported passes through a block the decoder owns and never
+		// clears give the same pixels (libvpx's convolve: 8-bit rounded horizontal rows
+		// -3..h+4, then the vertical pass) for one more bounds proof.
+		if w > vp9ConvMaxW || h > vp9ConvMaxW {
+			return false
+		}
+		rows := h + tables.SubpelTaps - 1
+		t := tmp[:rows*w]
+		mc.VP9Convolve8H(t, w, src, off, srcStride, &filter[subpelX], w, rows)
 		if avg {
-			mc.VP9Convolve8Avg(dst, dstStride, src, off, srcStride, &filter[subpelX], &filter[subpelY], w, h)
+			mc.VP9Convolve8AvgV(dst, dstStride, t, 0, w, &filter[subpelY], w, h)
 		} else {
-			mc.VP9Convolve8(dst, dstStride, src, off, srcStride, &filter[subpelX], &filter[subpelY], w, h)
+			mc.VP9Convolve8V(dst, dstStride, t, 0, w, &filter[subpelY], w, h)
 		}
 	}
 	return true
