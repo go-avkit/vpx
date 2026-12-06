@@ -391,3 +391,29 @@ func TestUnscaledPlaneDispatchCondition(t *testing.T) {
 		t.Errorf("vp9PredictPlaneUnscaled is called %d times, want 1", calls)
 	}
 }
+
+// A block that starts before the plane or past its last byte is refused and never indexes out of
+// range. The refusal is asserted: a panic in the predictor is reported as a failure of this test.
+func TestPredictPlaneUnscaledRefusesStartOutsidePlaneWithoutPanic(t *testing.T) {
+	for _, c := range []struct {
+		name   string
+		x0, y0 int
+	}{
+		{"column before the plane", -1, 0},
+		{"column and row before the plane", -8, -8},
+		{"row before the plane", 0, -1},
+		{"row after the plane", 0, 64},
+	} {
+		func() {
+			defer func() {
+				if r := recover(); r != nil {
+					t.Errorf("%s: the predictor panicked: %v", c.name, r)
+				}
+			}()
+			f := newPlaneFixture()
+			if f.predict(c.x0, c.y0, 8, 8, vp9dec.MV{}) {
+				t.Errorf("%s: accepted", c.name)
+			}
+		}()
+	}
+}
