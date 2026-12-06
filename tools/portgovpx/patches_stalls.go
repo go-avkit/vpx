@@ -30,6 +30,22 @@ func paramsLiteralPatch(indent string, comment string, fields []paramField) Patc
 	return Patch{old.String(), nw.String()}
 }
 
+// unscaledPlanePatch replaces, in the single-reference unscaled >= 8x8 loop, the reference-border
+// lookup, the parameter block (litOld is its literal) and the call to
+// reconstructVP9InterPredictPlaneAt by one call to vp9PredictPlaneUnscaled
+// (internal/vp9/codec/vp9_inter_plane_unscaled.go, not generated). That loop is the 99 % case:
+// the block of 25 field stores and the callee's entry stores were about 9 % of the 1-tile clip.
+func unscaledPlanePatch(litOld string) Patch {
+	const i = "\t\t\t\t"
+	return Patch{
+		i + "srcFull, srcOrigin, srcBorderX, srcBorderY := vp9ReferencePlaneBorder(ref, plane)\n" + litOld +
+			i + "if !d.reconstructVP9InterPredictPlaneAt(&params, 0, 0, bw, bh, mv) {\n" + i + "\treturn false\n" + i + "}\n",
+		i + "// libvpx dec_build_inter_predictors, is_scaled == 0: no parameter block, no vector clamp.\n" +
+			i + "if !d.vp9PredictPlaneUnscaled(ref, plane, mi, pd, dst, dstStride, src, srcStride,\n" +
+			i + "\tx0, y0, bw, bh, srcWidth, srcHeight, mv) {\n" + i + "\treturn false\n" + i + "}\n",
+	}
+}
+
 func vp9ModesPatches() []Patch {
 	common := func(dstRows, srcRows string, sf, dstBase, avg bool) []paramField {
 		f := []paramField{{"hdr", "hdr"}, {"pd", "pd"}, {"mi", "mi"}}
@@ -64,7 +80,7 @@ func vp9ModesPatches() []Patch {
 				"\tif vp9dec.AssignMv(mi.Mode, &mi.Mv, &refMv, &nearNearest,\n"},
 		{"\t\t\td.countVP9NewMv(mv[ref], refMv[ref])\n", "\t\t\td.countVP9NewMv(mi.Mv[ref], refMv[ref])\n"},
 		{"\tmi.Mv = mv\n\treturn true\n", "\treturn true\n"},
-		paramsLiteralPatch("\t\t\t\t", stall, common("len(dst) / dstStride", "len(src) / srcStride", false, true, false)),
+		unscaledPlanePatch(paramsLiteralPatch("\t\t\t\t", stall, common("len(dst) / dstStride", "len(src) / srcStride", false, true, false)).Old),
 		paramsLiteralPatch("\t\t\t", "", common("dstRows", "srcRows", true, true, true)),
 		paramsLiteralPatch("\t\t", "", common("dstRows", "srcRows", true, false, true)),
 	}
