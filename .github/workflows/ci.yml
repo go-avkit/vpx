@@ -18,7 +18,7 @@ jobs:
       - uses: actions/checkout@v7
       - uses: actions/setup-go@v7
         with:
-          go-version: '1.27.4'
+          go-version: '1.27.5'
       - name: gofmt
         run: |
           unformatted=$(gofmt -l .)
@@ -39,7 +39,7 @@ jobs:
       - uses: actions/checkout@v7
       - uses: actions/setup-go@v7
         with:
-          go-version: '1.27.4'
+          go-version: '1.27.5'
       - run: go vet ./...
       - run: go build ./...
       - run: go test -race ./...
@@ -51,7 +51,7 @@ jobs:
       - uses: actions/checkout@v7
       - uses: actions/setup-go@v7
         with:
-          go-version: '1.27.4'
+          go-version: '1.27.5'
       - run: cd tools/vpxfetch && go vet ./... && go test ./...
       - run: cd tools/portgovpx && go vet ./...
       # The regeneration gate needs the pinned govpx source: `go mod download` fetches it from the
@@ -79,7 +79,7 @@ jobs:
       - uses: actions/checkout@v7
       - uses: actions/setup-go@v7
         with:
-          go-version: '1.27.4'
+          go-version: '1.27.5'
       - name: cache the vectors
         uses: actions/cache@v6.1.0
         with:
@@ -102,7 +102,7 @@ jobs:
       - uses: actions/checkout@v7
       - uses: actions/setup-go@v7
         with:
-          go-version: '1.27.4'
+          go-version: '1.27.5'
       - run: GOARCH=386 go vet ./...
       - run: GOARCH=386 go test ./...
 
@@ -121,7 +121,7 @@ jobs:
       - uses: actions/checkout@v7
       - uses: actions/setup-go@v7
         with:
-          go-version: '1.27.4'
+          go-version: '1.27.5'
       # `qemu-user-static` is a virtual package on Ubuntu 26.04; `qemu-user` ships the dynamic
       # `qemu-<arch>` that `go test -exec` needs, and both names are accepted below.
       - name: install qemu user-mode emulators
