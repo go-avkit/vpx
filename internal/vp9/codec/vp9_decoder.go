@@ -334,6 +334,7 @@ type VP9Decoder struct {
 	coefProbsPacked vp9dec.PackedFrameCoefProbs
 	intraScratch    vp9dec.IntraPredictorScratch
 	convolveScratch dsp.Convolve8Scratch
+	convTmp         [vp9ConvTmpSize]byte
 	counts          vp9dec.FrameCounts
 	frameContexts   [common.FrameContexts]vp9dec.FrameContext
 	fc              vp9dec.FrameContext

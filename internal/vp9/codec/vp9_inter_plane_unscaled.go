@@ -115,6 +115,6 @@ func (d *VP9Decoder) vp9PredictPlaneUnscaled(
 	}
 	// One kernel per prediction, chosen by (subpelX != 0, subpelY != 0) as libvpx's
 	// sf->predict[][][0]; a whole-pel vector is a copy.
-	return vp9ConvolveUnscaled(dst[y0*dstStride+x0:], dstStride, src, srcStride, srcOffset,
-		subpelX, subpelY, tables.FilterKernels[filterIdx], bw, bh, false)
+	return vp9ConvolveUnscaledTmp(dst[y0*dstStride+x0:], dstStride, src, srcStride, srcOffset,
+		subpelX, subpelY, tables.FilterKernels[filterIdx], bw, bh, false, &d.convTmp)
 }

@@ -450,6 +450,11 @@ var Patches = map[string][]Patch{
 	// Store-forwarding stalls in the VP9 mode parser (vpx v0.5.1).
 	"internal/vp9/codec/vp9_decoder_modes.go": vp9ModesPatches(),
 	"internal/vp9/decoder/header.go":          vp9HeaderPatches(),
+	// The 2-D unscaled convolution's intermediate block, owned and never cleared (vpx v0.5.7).
+	"internal/vp9/codec/vp9_decoder.go": {
+		{"\tconvolveScratch dsp.Convolve8Scratch\n",
+			"\tconvolveScratch dsp.Convolve8Scratch\n\tconvTmp         [vp9ConvTmpSize]byte\n"},
+	},
 }
 
 func init() {
