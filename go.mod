@@ -2,4 +2,4 @@ module github.com/go-avkit/vpx
 
 go 1.27.4
 
-require github.com/go-videodsp/kernels v0.27.2
+require github.com/go-videodsp/kernels v0.28.0
