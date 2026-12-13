@@ -11,6 +11,8 @@
 package common
 
 import (
+	"math"
+
 	"github.com/go-avkit/vpx/internal/vpx/buffers"
 )
 
@@ -31,6 +33,27 @@ type FrameLayout struct {
 	UVFullLen    int
 	SubsamplingX uint8
 	SubsamplingY uint8
+}
+
+// planeFullLen is stride*rows + extra, or math.MaxInt where that does not fit an int, a length
+// no slice reaches.
+func planeFullLen(stride, rows, extra int) int {
+	if stride > 0 && rows > (math.MaxInt-extra)/stride {
+		return math.MaxInt
+	}
+	return stride*rows + extra
+}
+
+// MaxFrameBytes is the largest total frame size Fits accepts. It is the largest int; tests lower it
+// to reach the refusal with a small frame on a 64-bit build.
+var MaxFrameBytes = math.MaxInt
+
+// Fits reports whether the three planes, at sampleBytes bytes a sample and with the 31 bytes of
+// alignment slack of an external buffer, have a total size within MaxFrameBytes. A layout whose
+// plane length saturated never fits.
+func (l FrameLayout) Fits(sampleBytes int) bool {
+	limit := (MaxFrameBytes - 31) / sampleBytes
+	return l.UVFullLen <= limit/3 && l.YFullLen <= limit-2*l.UVFullLen
 }
 
 // NewDecoderFrameLayoutSubsampled returns the padded VP9 decoder frame buffer
@@ -76,8 +99,8 @@ func NewDecoderFrameLayoutSubsampled(width, height, byteAlignment int,
 		UVOrigin:     uvOrigin,
 		UOrigin:      uOrigin,
 		VOrigin:      vOrigin,
-		YFullLen:     yStride*(alignedHeight+2*border) + extraAlignment,
-		UVFullLen:    uvStride*(uvHeight+2*uvBorderY) + extraAlignment,
+		YFullLen:     planeFullLen(yStride, alignedHeight+2*border, extraAlignment),
+		UVFullLen:    planeFullLen(uvStride, uvHeight+2*uvBorderY, extraAlignment),
 		SubsamplingX: ssX,
 		SubsamplingY: ssY,
 	}
