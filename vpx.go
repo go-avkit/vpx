@@ -10,6 +10,7 @@ package vpx
 import (
 	"github.com/go-avkit/vpx/internal/vpx/codecapi"
 	vpxerrors "github.com/go-avkit/vpx/internal/vpx/errors"
+	"github.com/go-avkit/vpx/internal/vpx/framecap"
 )
 
 // Image is a decoded frame. Its planes alias the decoder's buffers.
@@ -35,4 +36,15 @@ var (
 	ErrInvalidConfig     = vpxerrors.ErrInvalidConfig
 	ErrClosed            = vpxerrors.ErrClosed
 	ErrVP9NotImplemented = vpxerrors.ErrVP9NotImplemented
+
+	// ErrFrameTooLarge is returned for a frame of more pixels than the decoder's MaxPixels. It
+	// matches ErrFrameRejected under errors.Is. The decoder refuses the frame as soon as it has read
+	// the header, before it allocates anything for it.
+	ErrFrameTooLarge = framecap.ErrFrameTooLarge
 )
+
+// DefaultMaxPixels is the bound on width*height that a decoder applies when its Options.MaxPixels
+// is zero: the largest luma picture of a VP9 level (35651584 pixels, 16832 at most on a side).
+// Set Options.MaxPixels to a larger value to decode bigger frames, or to a negative value to
+// remove the bound.
+const DefaultMaxPixels = framecap.DefaultMaxPixels

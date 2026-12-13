@@ -101,6 +101,10 @@ type VP9DecoderOptions struct {
 	MaxWidth  int
 	MaxHeight int
 
+	// MaxPixels refuses a frame of more than this many pixels (width*height) with
+	// ErrFrameTooLarge. Zero means no cap here; the vp9 package maps its own zero to a default.
+	MaxPixels int
+
 	// Decryptor, when non-nil, decrypts compressed VP9 packet bytes before
 	// superframe-index parsing, uncompressed-header parsing, compressed-header
 	// parsing, tile-size reads, and tile token parsing. Mirrors libvpx's
@@ -618,7 +622,7 @@ func validateVP9DecoderOptions(opts VP9DecoderOptions) error {
 		opts.effectivePostProcessFlags()&PostProcessAddNoise == 0 {
 		return ErrInvalidConfig
 	}
-	if opts.MaxWidth < 0 || opts.MaxHeight < 0 {
+	if opts.MaxWidth < 0 || opts.MaxHeight < 0 || opts.MaxPixels < 0 {
 		return ErrInvalidConfig
 	}
 	if err := validateVP9DecodeTileFilter(opts.DecodeTileRowSet,
@@ -1247,6 +1251,9 @@ func (d *VP9Decoder) readVP9UncompressedHeader(packet []byte) (vp9dec.Uncompress
 	}
 	if d.opts.MaxHeight > 0 && int(hdr.Height) > d.opts.MaxHeight {
 		return vp9dec.UncompressedHeader{}, 0, ErrFrameRejected
+	}
+	if err := d.checkFrameCap(int(hdr.Width), int(hdr.Height)); err != nil {
+		return vp9dec.UncompressedHeader{}, 0, err
 	}
 	if d.isActive() && d.opts.RejectResolutionChange &&
 		(int(hdr.Width) != d.width || int(hdr.Height) != d.height) {

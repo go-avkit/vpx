@@ -4,12 +4,17 @@ package vp9
 import (
 	"github.com/go-avkit/vpx"
 	"github.com/go-avkit/vpx/internal/vp9/codec"
+	"github.com/go-avkit/vpx/internal/vpx/framecap"
 )
 
 // Options configures a Decoder.
 type Options struct {
 	// MaxWidth and MaxHeight refuse frames larger than this; zero is no cap.
 	MaxWidth, MaxHeight int
+	// MaxPixels refuses a frame of more than this many pixels (width*height) with
+	// [vpx.ErrFrameTooLarge], before any buffer is allocated. Zero means
+	// [vpx.DefaultMaxPixels]; a negative value removes the bound.
+	MaxPixels int
 	// Threads of 2 or more enables the tile and loop-filter worker pools.
 	Threads int
 	// RowMT enables row multithreading when Threads is 2 or more.
@@ -22,7 +27,8 @@ type Decoder struct{ d *codec.VP9Decoder }
 // New returns a decoder.
 func New(o Options) (*Decoder, error) {
 	d, err := codec.NewVP9Decoder(codec.VP9DecoderOptions{
-		MaxWidth: o.MaxWidth, MaxHeight: o.MaxHeight, Threads: o.Threads, DecoderRowMT: o.RowMT,
+		MaxWidth: o.MaxWidth, MaxHeight: o.MaxHeight, MaxPixels: framecap.Resolve(o.MaxPixels),
+		Threads: o.Threads, DecoderRowMT: o.RowMT,
 	})
 	if err != nil {
 		return nil, err

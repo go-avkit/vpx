@@ -4,11 +4,13 @@
 package vpx_test
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
 	"testing"
 
+	"github.com/go-avkit/vpx"
 	"github.com/go-avkit/vpx/vp8"
 	"github.com/go-avkit/vpx/vp9"
 )
@@ -16,13 +18,28 @@ import (
 // The fuzz targets feed a decoder any two packets in a row, a first one that may start a stream
 // and a second that may continue it. The decoder must return, whatever it returns, and the size
 // cap bounds what it allocates.
-const fuzzSide = 512
+//
+// The bound is MaxPixels, the option a caller sets, and not MaxWidth and MaxHeight: those refuse a
+// wide header first and the size cap is never reached (vpx#25 review).
+const fuzzPixels = 512 * 512
+
+// fuzzCapSeeds are headers one side past the fuzz bound, and ones far past it. Each is refused by
+// the size cap and by nothing earlier, which TestFuzzSeedsReachCap asserts.
+func fuzzCapSeeds() (vp8 [][]byte, vp9 [][]byte) {
+	vp8 = [][]byte{vp8KeyFrameHeader(513, 512), vp8KeyFrameHeader(16383, 16383)}
+	vp9 = [][]byte{vp9KeyFrameHeader(0, 513, 512), vp9KeyFrameHeader(0, 65536, 65536), vp9KeyFrameHeader(2, 16384, 16384)}
+	return vp8, vp9
+}
 
 func FuzzVP8Decode(f *testing.F) {
 	f.Add([]byte{}, []byte{})
+	s8, _ := fuzzCapSeeds()
+	for _, s := range s8 {
+		f.Add(s, []byte{})
+	}
 	f.Fuzz(func(t *testing.T, a, b []byte) {
 		for _, th := range []int{0, 2} {
-			d, err := vp8.New(vp8.Options{MaxWidth: fuzzSide, MaxHeight: fuzzSide, Threads: th})
+			d, err := vp8.New(vp8.Options{MaxPixels: fuzzPixels, Threads: th})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -39,9 +56,13 @@ func FuzzVP8Decode(f *testing.F) {
 
 func FuzzVP9Decode(f *testing.F) {
 	f.Add([]byte{}, []byte{})
+	_, s9 := fuzzCapSeeds()
+	for _, s := range s9 {
+		f.Add(s, []byte{})
+	}
 	f.Fuzz(func(t *testing.T, a, b []byte) {
 		for _, th := range []int{0, 2} {
-			d, err := vp9.New(vp9.Options{MaxWidth: fuzzSide, MaxHeight: fuzzSide, Threads: th, RowMT: th > 1})
+			d, err := vp9.New(vp9.Options{MaxPixels: fuzzPixels, Threads: th, RowMT: th > 1})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -54,6 +75,32 @@ func FuzzVP9Decode(f *testing.F) {
 			d.Close()
 		}
 	})
+}
+
+// TestFuzzSeedsReachCap proves the cap seeds get as far as the size check: each is refused with
+// ErrFrameTooLarge, under the options the fuzz targets use, and not by an earlier check.
+func TestFuzzSeedsReachCap(t *testing.T) {
+	s8, s9 := fuzzCapSeeds()
+	for i, s := range s8 {
+		d, err := vp8.New(vp8.Options{MaxPixels: fuzzPixels})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := d.DecodeWithPTS(s, 0); !errors.Is(err, vpx.ErrFrameTooLarge) {
+			t.Errorf("vp8 seed %d: err = %v, want ErrFrameTooLarge", i, err)
+		}
+		d.Close()
+	}
+	for i, s := range s9 {
+		d, err := vp9.New(vp9.Options{MaxPixels: fuzzPixels})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := d.DecodeWithPTS(s, 0); !errors.Is(err, vpx.ErrFrameTooLarge) {
+			t.Errorf("vp9 seed %d: err = %v, want ErrFrameTooLarge", i, err)
+		}
+		d.Close()
+	}
 }
 
 // seedVectors are small vectors whose first two packets are the seeds.

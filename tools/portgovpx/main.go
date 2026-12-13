@@ -462,6 +462,23 @@ var Patches = map[string][]Patch{
 			"\t\td.opts.ByteAlignment, subsamplingX, subsamplingY)\n\tif !layout.Fits(1) {\n\t\treturn ErrFrameRejected\n\t}\n\talign := common.DecoderFrameAlignment(d.opts.ByteAlignment)\n"},
 		{"\t\td.opts.ByteAlignment, subsamplingX, subsamplingY)\n\tminSize := layout.YFullLen + 2*layout.UVFullLen + 31\n",
 			"\t\td.opts.ByteAlignment, subsamplingX, subsamplingY)\n\tif !layout.Fits(1) {\n\t\treturn ErrFrameRejected\n\t}\n\tminSize := layout.YFullLen + 2*layout.UVFullLen + 31\n"},
+		// A frame of more than MaxPixels pixels is refused as soon as its header is read, before any
+		// buffer is sized (vpx v0.5.9). The check is in framecap.go, which is not generated.
+		{"\tMaxWidth  int\n\tMaxHeight int\n",
+			"\tMaxWidth  int\n\tMaxHeight int\n\n\t// MaxPixels refuses a frame of more than this many pixels (width*height) with\n\t// ErrFrameTooLarge. Zero means no cap here; the vp9 package maps its own zero to a default.\n\tMaxPixels int\n"},
+		{"\tif opts.MaxWidth < 0 || opts.MaxHeight < 0 {\n",
+			"\tif opts.MaxWidth < 0 || opts.MaxHeight < 0 || opts.MaxPixels < 0 {\n"},
+		{"\tif d.opts.MaxHeight > 0 && int(hdr.Height) > d.opts.MaxHeight {\n\t\treturn vp9dec.UncompressedHeader{}, 0, ErrFrameRejected\n\t}\n",
+			"\tif d.opts.MaxHeight > 0 && int(hdr.Height) > d.opts.MaxHeight {\n\t\treturn vp9dec.UncompressedHeader{}, 0, ErrFrameRejected\n\t}\n\tif err := d.checkFrameCap(int(hdr.Width), int(hdr.Height)); err != nil {\n\t\treturn vp9dec.UncompressedHeader{}, 0, err\n\t}\n"},
+	},
+	// The same bound for a VP8 key frame (vpx v0.5.9).
+	"internal/vp8/codec/vp8_decoder.go": {
+		{"\tMaxWidth  int\n\tMaxHeight int\n",
+			"\tMaxWidth  int\n\tMaxHeight int\n\n\t// MaxPixels refuses a key frame of more than this many pixels (width*height) with\n\t// ErrFrameTooLarge. Zero means no cap here; the vp8 package maps its own zero to a default.\n\tMaxPixels int\n"},
+		{"\tif min(opts.MaxWidth, opts.MaxHeight) < 0 {\n",
+			"\tif min(opts.MaxWidth, opts.MaxHeight, opts.MaxPixels) < 0 {\n"},
+		{"\tif d.opts.MaxHeight > 0 && info.Height > d.opts.MaxHeight {\n\t\treturn ErrFrameRejected\n\t}\n",
+			"\tif d.opts.MaxHeight > 0 && info.Height > d.opts.MaxHeight {\n\t\treturn ErrFrameRejected\n\t}\n\tif err := d.checkFrameCap(info.Width, info.Height); err != nil {\n\t\treturn err\n\t}\n"},
 	},
 	// govpx sizes a plane as stride*rows + alignment in int, which wraps for a VP9 frame of more than
 	// 2^31-1 bytes where int is 32 bits (a header can name 65535x65535). The length saturates to
