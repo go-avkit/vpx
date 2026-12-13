@@ -49,6 +49,10 @@ type DecoderOptions struct {
 	MaxWidth  int
 	MaxHeight int
 
+	// MaxPixels refuses a key frame of more than this many pixels (width*height) with
+	// ErrFrameTooLarge. Zero means no cap here; the vp8 package maps its own zero to a default.
+	MaxPixels int
+
 	// Decryptor, when non-nil, decrypts compressed packet bytes before
 	// the boolean decoder reads them. Mirrors libvpx's VP8D_SET_DECRYPTOR
 	// control (vp8/vp8_dx_iface.c vp8_set_decryptor); the callback is
@@ -720,7 +724,7 @@ func validateDecoderOptions(opts DecoderOptions) error {
 	if opts.PostProcessFlags&^allPostProcessFlags != 0 {
 		return ErrInvalidConfig
 	}
-	if min(opts.MaxWidth, opts.MaxHeight) < 0 {
+	if min(opts.MaxWidth, opts.MaxHeight, opts.MaxPixels) < 0 {
 		return ErrInvalidConfig
 	}
 	if uint(opts.PostProcessNoiseLevel) > 16 {
@@ -779,6 +783,9 @@ func (d *VP8Decoder) validateStreamInfo(info StreamInfo) error {
 	}
 	if d.opts.MaxHeight > 0 && info.Height > d.opts.MaxHeight {
 		return ErrFrameRejected
+	}
+	if err := d.checkFrameCap(info.Width, info.Height); err != nil {
+		return err
 	}
 	if d.isActive() && d.opts.RejectResolutionChange {
 		if info.Width != d.lastInfo.Width || info.Height != d.lastInfo.Height {

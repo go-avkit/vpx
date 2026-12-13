@@ -4,12 +4,17 @@ package vp8
 import (
 	"github.com/go-avkit/vpx"
 	"github.com/go-avkit/vpx/internal/vp8/codec"
+	"github.com/go-avkit/vpx/internal/vpx/framecap"
 )
 
 // Options configures a Decoder.
 type Options struct {
 	// MaxWidth and MaxHeight refuse key frames larger than this; zero is no cap.
 	MaxWidth, MaxHeight int
+	// MaxPixels refuses a key frame of more than this many pixels (width*height) with
+	// [vpx.ErrFrameTooLarge], before any buffer is allocated. Zero means
+	// [vpx.DefaultMaxPixels]; a negative value removes the bound.
+	MaxPixels int
 	// Threads of 2 or more enables the two-stage row pipeline.
 	Threads int
 }
@@ -19,7 +24,8 @@ type Decoder struct{ d *codec.VP8Decoder }
 
 // New returns a decoder.
 func New(o Options) (*Decoder, error) {
-	d, err := codec.NewVP8Decoder(codec.DecoderOptions{MaxWidth: o.MaxWidth, MaxHeight: o.MaxHeight, Threads: o.Threads})
+	d, err := codec.NewVP8Decoder(codec.DecoderOptions{MaxWidth: o.MaxWidth, MaxHeight: o.MaxHeight,
+		MaxPixels: framecap.Resolve(o.MaxPixels), Threads: o.Threads})
 	if err != nil {
 		return nil, err
 	}

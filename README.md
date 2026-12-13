@@ -13,6 +13,15 @@ if err := d.DecodeWithPTS(packet, pts); err == nil {
 }
 ```
 
+## Frame-size bound
+
+A decoder refuses a frame of more than `Options.MaxPixels` pixels, with
+`vpx.ErrFrameTooLarge` (which also satisfies `errors.Is(err, vpx.ErrFrameRejected)`), before it
+sizes any buffer: a 16-byte header can otherwise ask for gigabytes. The default, `0`, is
+`vpx.DefaultMaxPixels` = 35 651 584 (8192 x 4352), the largest luma picture of VP9 levels 6 to 6.2,
+so every level-conformant stream decodes under it. A negative value removes the bound; raise it
+for a stream beyond level 6.2. `MaxWidth` and `MaxHeight` still apply.
+
 ## Status: v0.1.0 (M0)
 
 This release is a port of the decoder subset of
