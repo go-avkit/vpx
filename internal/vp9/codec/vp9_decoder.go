@@ -1629,6 +1629,9 @@ func (d *VP9Decoder) prepareVP9OutputFrameHighBD(width, height int,
 
 	layout := common.NewDecoderFrameLayoutSubsampled(width, height,
 		0, subsamplingX, subsamplingY)
+	if !layout.Fits(2) {
+		return ErrFrameRejected
+	}
 	lease := d.acquireVP9InternalFrame()
 	if lease == nil {
 		return ErrInvalidConfig
@@ -1715,6 +1718,9 @@ func (d *VP9Decoder) prepareVP9OutputFrameWithExternalSubsampled(width, height i
 
 	layout := common.NewDecoderFrameLayoutSubsampled(width, height,
 		d.opts.ByteAlignment, subsamplingX, subsamplingY)
+	if !layout.Fits(1) {
+		return ErrFrameRejected
+	}
 	align := common.DecoderFrameAlignment(d.opts.ByteAlignment)
 	lease := d.acquireVP9InternalFrame()
 	if lease == nil {
@@ -1757,6 +1763,9 @@ func (d *VP9Decoder) prepareVP9ExternalOutputFrameSubsampled(width, height int,
 ) error {
 	layout := common.NewDecoderFrameLayoutSubsampled(width, height,
 		d.opts.ByteAlignment, subsamplingX, subsamplingY)
+	if !layout.Fits(1) {
+		return ErrFrameRejected
+	}
 	minSize := layout.YFullLen + 2*layout.UVFullLen + 31
 	buffer, err := d.opts.GetFrameBuffer(minSize)
 	if err != nil {

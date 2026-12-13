@@ -451,9 +451,28 @@ var Patches = map[string][]Patch{
 	"internal/vp9/codec/vp9_decoder_modes.go": vp9ModesPatches(),
 	"internal/vp9/decoder/header.go":          vp9HeaderPatches(),
 	// The 2-D unscaled convolution's intermediate block, owned and never cleared (vpx v0.5.7).
+	// A frame whose planes do not fit an int is refused before any buffer is sized (vpx v0.5.8): see
+	// the "frame_layout.go" entry below.
 	"internal/vp9/codec/vp9_decoder.go": {
 		{"\tconvolveScratch dsp.Convolve8Scratch\n",
 			"\tconvolveScratch dsp.Convolve8Scratch\n\tconvTmp         [vp9ConvTmpSize]byte\n"},
+		{"\t\t0, subsamplingX, subsamplingY)\n\tlease := d.acquireVP9InternalFrame()\n",
+			"\t\t0, subsamplingX, subsamplingY)\n\tif !layout.Fits(2) {\n\t\treturn ErrFrameRejected\n\t}\n\tlease := d.acquireVP9InternalFrame()\n"},
+		{"\t\td.opts.ByteAlignment, subsamplingX, subsamplingY)\n\talign := common.DecoderFrameAlignment(d.opts.ByteAlignment)\n",
+			"\t\td.opts.ByteAlignment, subsamplingX, subsamplingY)\n\tif !layout.Fits(1) {\n\t\treturn ErrFrameRejected\n\t}\n\talign := common.DecoderFrameAlignment(d.opts.ByteAlignment)\n"},
+		{"\t\td.opts.ByteAlignment, subsamplingX, subsamplingY)\n\tminSize := layout.YFullLen + 2*layout.UVFullLen + 31\n",
+			"\t\td.opts.ByteAlignment, subsamplingX, subsamplingY)\n\tif !layout.Fits(1) {\n\t\treturn ErrFrameRejected\n\t}\n\tminSize := layout.YFullLen + 2*layout.UVFullLen + 31\n"},
+	},
+	// govpx sizes a plane as stride*rows + alignment in int, which wraps for a VP9 frame of more than
+	// 2^31-1 bytes where int is 32 bits (a header can name 65535x65535). The length saturates to
+	// math.MaxInt and Fits tells the decoder to refuse the frame (vpx v0.5.8).
+	"internal/vp9/common/frame_layout.go": {
+		{"import (\n\t\"github.com/thesyncim/govpx/internal/vpx/buffers\"\n)\n",
+			"import (\n\t\"math\"\n\n\t\"github.com/thesyncim/govpx/internal/vpx/buffers\"\n)\n"},
+		{"\t\tYFullLen:     yStride*(alignedHeight+2*border) + extraAlignment,\n\t\tUVFullLen:    uvStride*(uvHeight+2*uvBorderY) + extraAlignment,\n",
+			"\t\tYFullLen:     planeFullLen(yStride, alignedHeight+2*border, extraAlignment),\n\t\tUVFullLen:    planeFullLen(uvStride, uvHeight+2*uvBorderY, extraAlignment),\n"},
+		{"// NewDecoderFrameLayoutSubsampled returns the padded VP9 decoder frame buffer\n",
+			"// planeFullLen is stride*rows + extra, or math.MaxInt where that does not fit an int, a length\n// no slice reaches.\nfunc planeFullLen(stride, rows, extra int) int {\n\tif stride > 0 && rows > (math.MaxInt-extra)/stride {\n\t\treturn math.MaxInt\n\t}\n\treturn stride*rows + extra\n}\n\n// MaxFrameBytes is the largest total frame size Fits accepts. It is the largest int; tests lower it\n// to reach the refusal with a small frame on a 64-bit build.\nvar MaxFrameBytes = math.MaxInt\n\n// Fits reports whether the three planes, at sampleBytes bytes a sample and with the 31 bytes of\n// alignment slack of an external buffer, have a total size within MaxFrameBytes. A layout whose\n// plane length saturated never fits.\nfunc (l FrameLayout) Fits(sampleBytes int) bool {\n\tlimit := (MaxFrameBytes - 31) / sampleBytes\n\treturn l.UVFullLen <= limit/3 && l.YFullLen <= limit-2*l.UVFullLen\n}\n\n// NewDecoderFrameLayoutSubsampled returns the padded VP9 decoder frame buffer\n"},
 	},
 }
 
