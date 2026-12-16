@@ -1706,7 +1706,6 @@ func (d *VP9Decoder) readVP9ResidueBlock(r *bitstream.Reader,
 	if hdr.BitDepthColor.BitDepth > vp9dec.Bits8 {
 		return d.readVP9ResidueBlockHighBD(r, hdr, mi, uvMode, tile, miRow, miCol, bsize, segID, isInter)
 	}
-	aboveOffsets, leftOffsets := d.vp9PlaneContextOffsets(miRow, miCol)
 	miRows := int((hdr.Height + 7) >> 3)
 	miCols := int((hdr.Width + 7) >> 3)
 	if isInter != 0 && !d.unsupportedReconstruct {
@@ -1748,8 +1747,14 @@ func (d *VP9Decoder) readVP9ResidueBlock(r *bitstream.Reader,
 		step := 1 << uint(txSize)
 		blockStep := 1 << uint(txSize<<1)
 		extraStep := ((full4x4W - num4x4W) >> txSize) * blockStep
-		aboveBase := aboveOffsets[plane]
-		leftBase := leftOffsets[plane]
+		// Context offsets of this plane only (the other planes' are not needed).
+		aboveBase := (miCol * 2) >> pd.SubsamplingX
+		var leftBase int
+		if n := len(pd.LeftContext); n&(n-1) == 0 {
+			leftBase = ((miRow * 2) >> pd.SubsamplingY) & (n - 1)
+		} else {
+			leftBase = ((miRow * 2) >> pd.SubsamplingY) % n
+		}
 		blockIdx := 0
 
 		// Per-plane invariants for the tx-block loop below.
