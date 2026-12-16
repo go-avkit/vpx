@@ -2,7 +2,6 @@ package codec
 
 import (
 	vp9dec "github.com/go-avkit/vpx/internal/vp9/decoder"
-	"github.com/go-avkit/vpx/internal/vp9/tables"
 )
 
 // vp9SourceWindowFits reports whether the w x h block whose top-left pixel is at column srcX and
@@ -116,5 +115,5 @@ func (d *VP9Decoder) vp9PredictPlaneUnscaled(
 	// One kernel per prediction, chosen by (subpelX != 0, subpelY != 0) as libvpx's
 	// sf->predict[][][0]; a whole-pel vector is a copy.
 	return vp9ConvolveUnscaledTmp(dst[y0*dstStride+x0:], dstStride, src, srcStride, srcOffset,
-		subpelX, subpelY, tables.FilterKernels[filterIdx], bw, bh, false, &d.convTmp)
+		subpelX, subpelY, int(filterIdx), bw, bh, false, &d.convScratch2D)
 }

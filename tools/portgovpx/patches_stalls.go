@@ -87,7 +87,7 @@ func vp9ModesPatches() []Patch {
 		// scaled one still needs the stepped convolutions of the dispatcher.
 		{"\tvp9dec.InterPredictorWithScratch(src, srcStride,\n\t\tdst[dstY*dstStride+dstX:], dstStride,\n",
 			"\tif !scaled {\n\t\treturn vp9ConvolveUnscaledTmp(dst[dstY*dstStride+dstX:], dstStride, src, srcStride,\n" +
-				"\t\t\tsrcOffset, subpelX, subpelY, tables.FilterKernels[filterIdx], predW, predH, avg != 0, &d.convTmp)\n\t}\n" +
+				"\t\t\tsrcOffset, subpelX, subpelY, int(filterIdx), predW, predH, avg != 0, &d.convScratch2D)\n\t}\n" +
 				"\tvp9dec.InterPredictorWithScratch(src, srcStride,\n\t\tdst[dstY*dstStride+dstX:], dstStride,\n"},
 		// A whole-pel vector on a frame whose size is a multiple of 8 skips the edge handling, which
 		// is sound only when the reference has a border; test the window against the plane so that a
