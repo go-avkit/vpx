@@ -1562,7 +1562,7 @@ func (d *VP9Decoder) reconstructVP9InterPredictPlaneAt(
 	}
 	if !scaled {
 		return vp9ConvolveUnscaledTmp(dst[dstY*dstStride+dstX:], dstStride, src, srcStride,
-			srcOffset, subpelX, subpelY, tables.FilterKernels[filterIdx], predW, predH, avg != 0, &d.convTmp)
+			srcOffset, subpelX, subpelY, int(filterIdx), predW, predH, avg != 0, &d.convScratch2D)
 	}
 	vp9dec.InterPredictorWithScratch(src, srcStride,
 		dst[dstY*dstStride+dstX:], dstStride,

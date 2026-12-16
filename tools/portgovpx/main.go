@@ -455,7 +455,7 @@ var Patches = map[string][]Patch{
 	// the "frame_layout.go" entry below.
 	"internal/vp9/codec/vp9_decoder.go": {
 		{"\tconvolveScratch dsp.Convolve8Scratch\n",
-			"\tconvolveScratch dsp.Convolve8Scratch\n\tconvTmp         [vp9ConvTmpSize]byte\n"},
+			"\tconvolveScratch dsp.Convolve8Scratch\n\tconvScratch2D   [vp9ConvScratchSize]byte\n"},
 		{"\t\t0, subsamplingX, subsamplingY)\n\tlease := d.acquireVP9InternalFrame()\n",
 			"\t\t0, subsamplingX, subsamplingY)\n\tif !layout.Fits(2) {\n\t\treturn ErrFrameRejected\n\t}\n\tlease := d.acquireVP9InternalFrame()\n"},
 		{"\t\td.opts.ByteAlignment, subsamplingX, subsamplingY)\n\talign := common.DecoderFrameAlignment(d.opts.ByteAlignment)\n",

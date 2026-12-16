@@ -10,10 +10,10 @@ import (
 
 // vp9ConvolveUnscaled is vp9ConvolveUnscaledTmp with a fresh intermediate block, for the tests.
 func vp9ConvolveUnscaled(dst []byte, dstStride int, src []byte, srcStride, srcOffset int,
-	subpelX, subpelY int, filter *[tables.SubpelShifts][tables.SubpelTaps]int16,
+	subpelX, subpelY int, filter int,
 	w, h int, avg bool) bool {
 	return vp9ConvolveUnscaledTmp(dst, dstStride, src, srcStride, srcOffset, subpelX, subpelY,
-		filter, w, h, avg, new([vp9ConvTmpSize]byte))
+		filter, w, h, avg, new([vp9ConvScratchSize]byte))
 }
 
 // refConvolve is vpx_convolve8_c for a step of 16: a horizontal pass over h+7 rows into an
@@ -56,8 +56,9 @@ func TestConvolveUnscaledMatchesReferenceAndAveragesOnce(t *testing.T) {
 		h := []int{4, 8, 16, 32, 64}[rng.Intn(5)]
 		off := 3*stride + 3 + rng.Intn(8)
 		sx, sy := rng.Intn(16)*rng.Intn(2), rng.Intn(16)*rng.Intn(2)
-		k := tables.FilterKernels[rng.Intn(4)]
-		want := refConvolve(src, stride, off, sx, sy, w, h, k)
+		ki := rng.Intn(4)
+		k := ki
+		want := refConvolve(src, stride, off, sx, sy, w, h, tables.FilterKernels[ki])
 
 		got := make([]byte, w*h)
 		if !vp9ConvolveUnscaled(got, w, src, stride, off, sx, sy, k, w, h, false) {
@@ -84,13 +85,13 @@ func TestConvolveUnscaledMatchesReferenceAndAveragesOnce(t *testing.T) {
 func TestConvolveUnscaledRefusalGuards(t *testing.T) {
 	src := make([]byte, 64*64)
 	dst := make([]byte, 64*64)
-	k := tables.FilterKernels[0]
+	k := 0
 	// A guard that is gone makes the kernel panic; report that as a failed assertion naming the
 	// case, not as a crash of the whole test binary.
 	panicked := false
 	conv := vp9ConvolveUnscaled
 	vp9ConvolveUnscaled := func(dst []byte, ds int, src []byte, ss, off, sx, sy int,
-		f *[tables.SubpelShifts][tables.SubpelTaps]int16, w, h int, avg bool) (ok bool) {
+		f int, w, h int, avg bool) (ok bool) {
 		defer func() {
 			if recover() != nil {
 				panicked, ok = true, true
@@ -129,7 +130,7 @@ func TestConvolveUnscaledRefuses2DBlockLargerThanTheIntermediate(t *testing.T) {
 	const stride = 160
 	src := make([]byte, stride*160)
 	dst := make([]byte, 128*128)
-	k := tables.FilterKernels[0]
+	k := 0
 	off := 3*stride + 3
 	for _, c := range []struct {
 		w, h int
@@ -151,7 +152,7 @@ func TestConvolveUnscaledRefuses2DBlockLargerThanTheIntermediate(t *testing.T) {
 func TestConvolveUnscaledRefusesOffsetBeforePlane(t *testing.T) {
 	src := make([]byte, 64*64)
 	dst := make([]byte, 64)
-	k := tables.FilterKernels[0]
+	k := 0
 	if vp9ConvolveUnscaled(dst, 8, src, 64, 2, 8, 0, k, 8, 8, false) {
 		t.Error("accepted a horizontal window that starts before the plane")
 	}
