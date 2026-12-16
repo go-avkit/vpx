@@ -160,3 +160,46 @@ func TestConvolveUnscaledRefusesOffsetBeforePlane(t *testing.T) {
 		t.Error("accepted a vertical window that starts before the plane")
 	}
 }
+
+// The filter index and the two subpel positions are validated before the kernel is called: each
+// bound is asserted on both sides (the last valid value predicts, the first invalid one returns
+// false), for every kernel shape, as a returned false and not as a panic.
+func TestConvolveUnscaledRefusesFilterAndSubpelOutOfRange(t *testing.T) {
+	const stride = 96
+	src := make([]byte, stride*96)
+	dst := make([]byte, 16*16)
+	off := 3*stride + 3
+	call := func(sx, sy, f int) (ok, panicked bool) {
+		defer func() { panicked = recover() != nil }()
+		return vp9ConvolveUnscaled(dst, 16, src, stride, off, sx, sy, f, 8, 8, false), false
+	}
+	for _, c := range []struct {
+		name      string
+		sx, sy, f int
+		want      bool
+	}{
+		{"filter 0", 8, 8, 0, true},
+		{"filter bilinear", 8, 8, 3, true},
+		{"filter -1", 8, 8, -1, false},
+		{"filter 4", 8, 8, 4, false},
+		{"filter -1 whole-pel", 0, 0, -1, false},
+		{"filter 4 whole-pel", 0, 0, 4, false},
+		{"subpelX 15", 15, 0, 0, true},
+		{"subpelX 16", 16, 0, 0, false},
+		{"subpelX -1", -1, 0, 0, false},
+		{"subpelY 15", 0, 15, 0, true},
+		{"subpelY 16", 0, 16, 0, false},
+		{"subpelY -1", 0, -1, 0, false},
+		{"subpelX 16 2-D", 16, 8, 0, false},
+		{"subpelY 16 2-D", 8, 16, 0, false},
+		{"subpelX -1 2-D", -1, 8, 0, false},
+		{"subpelY -1 2-D", 8, -1, 0, false},
+	} {
+		got, panicked := call(c.sx, c.sy, c.f)
+		if panicked {
+			t.Errorf("%s: panicked instead of returning false", c.name)
+		} else if got != c.want {
+			t.Errorf("%s: returned %v, want %v", c.name, got, c.want)
+		}
+	}
+}

@@ -125,13 +125,15 @@ func TestFrameSizeBomb(t *testing.T) {
 		}
 	}
 	if err != nil {
-		t.Fatalf("the child did not finish (%v); its output:\n%s", err, tail(out.String(), 3000))
+		t.Fatalf("the child did not finish (%v); its output:\n%s", err, headTail(out.String(), 2000, 1500))
 	}
 }
 
-func tail(s string, n int) string {
-	if len(s) > n {
-		return "..." + s[len(s)-n:]
+// headTail keeps the start of a crash dump, which names the cause (the fatal error or the failed
+// system call), and its end, which names the goroutine that was running.
+func headTail(s string, head, tail int) string {
+	if len(s) > head+tail {
+		return s[:head] + "\n...\n" + s[len(s)-tail:]
 	}
 	return s
 }
@@ -141,7 +143,7 @@ func TestFrameSizeBombChild(t *testing.T) {
 	if os.Getenv(bombChildEnv) != "1" {
 		t.Skip("child of TestFrameSizeBomb")
 	}
-	if err := limitAddressSpace(2 << 30); err != nil {
+	if err := limitAddressSpace(bombAddressSpace); err != nil {
 		t.Logf("no address-space limit: %v", err)
 	}
 
