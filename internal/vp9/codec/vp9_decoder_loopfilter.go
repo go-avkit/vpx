@@ -954,72 +954,80 @@ func vp9FilterSelectivelyVertRow2(subsamplingFactor int,
 		lflForward = 4
 	}
 	dualOne := uint32(1 | (1 << uint(lflForward)))
-	ss0 := offset
+	// Pass 1: fold the four masks into one 8-bit code per column, two bits
+	// per filter kind (bit 0 = first row of the pair, bit 1 = second row), so
+	// the filtering loop below carries one live value instead of four.
+	var codes [8]uint8
+	n := 0
 	for mask := (mask16 | mask8 | mask4 | mask4Int) & dualMaskCutoff; mask != 0; mask = (mask &^ dualOne) >> 1 {
 		if mask&dualOne != 0 {
-			level0 := &lfi.Lfthr[lfl[0]]
-			level1 := &lfi.Lfthr[lfl[lflForward]]
-			ss1 := ss0 + 8*pitch
-
-			if mask16&dualOne != 0 {
-				if mask16&dualOne == dualOne {
-					dsp.VpxLpfVertical16DualThr(plane, ss0, pitch, level0)
-				} else {
-					level := level0
-					ss := ss0
-					if mask16&1 == 0 {
-						level = level1
-						ss = ss1
-					}
-					dsp.VpxLpfVertical16Thr(plane, ss, pitch, level)
-				}
-			}
-			if mask8&dualOne != 0 {
-				if mask8&dualOne == dualOne {
-					dsp.VpxLpfVertical8DualThr(plane, ss0, pitch, level0, level1)
-				} else {
-					level := level0
-					ss := ss0
-					if mask8&1 == 0 {
-						level = level1
-						ss = ss1
-					}
-					dsp.VpxLpfVertical8Thr(plane, ss, pitch, level)
-				}
-			}
-			if mask4&dualOne != 0 {
-				if mask4&dualOne == dualOne {
-					dsp.VpxLpfVertical4DualThr(plane, ss0, pitch, level0, level1)
-				} else {
-					level := level0
-					ss := ss0
-					if mask4&1 == 0 {
-						level = level1
-						ss = ss1
-					}
-					dsp.VpxLpfVertical4Thr(plane, ss, pitch, level)
-				}
-			}
-			if mask4Int&dualOne != 0 {
-				if mask4Int&dualOne == dualOne {
-					dsp.VpxLpfVertical4DualThr(plane, ss0+4, pitch, level0, level1)
-				} else {
-					level := level0
-					ss := ss0 + 4
-					if mask4Int&1 == 0 {
-						level = level1
-						ss = ss1 + 4
-					}
-					dsp.VpxLpfVertical4Thr(plane, ss, pitch, level)
-				}
-			}
+			codes[n] = vp9LfPairCode(mask16, mask8, mask4, mask4Int, uint(lflForward))
 		}
-		ss0 += 8
-		lfl = lfl[1:]
+		n++
 		mask16 >>= 1
 		mask8 >>= 1
 		mask4 >>= 1
 		mask4Int >>= 1
+	}
+	// Pass 2: filter.
+	ss0 := offset
+	for i := 0; i < n; i++ {
+		if c := codes[i]; c != 0 {
+			vp9FilterVertColumnPair(plane, ss0, pitch, c,
+				&lfi.Lfthr[lfl[i]], &lfi.Lfthr[lfl[i+lflForward]])
+		}
+		ss0 += 8
+	}
+}
+
+// vp9LfPairCode packs, for one column, the two-row membership of each filter
+// kind: bits 0-1 mask16, 2-3 mask8, 4-5 mask4, 6-7 mask4Int.
+func vp9LfPairCode(mask16, mask8, mask4, mask4Int uint32, fwd uint) uint8 {
+	pair := func(m uint32) uint8 { return uint8(m&1 | (m>>fwd)&1<<1) }
+	return pair(mask16) | pair(mask8)<<2 | pair(mask4)<<4 | pair(mask4Int)<<6
+}
+
+// vp9FilterVertColumnPair applies the vertical filters of one column pair
+// (rows ss0 and ss0+8*pitch) described by code (see vp9LfPairCode).
+func vp9FilterVertColumnPair(plane []byte, ss0, pitch int, code uint8,
+	level0, level1 *vp9dec.LoopFilterThresh,
+) {
+	ss1 := ss0 + 8*pitch
+	if m := code & 3; m != 0 {
+		if m == 3 {
+			dsp.VpxLpfVertical16DualThr(plane, ss0, pitch, level0)
+		} else if m == 1 {
+			dsp.VpxLpfVertical16Thr(plane, ss0, pitch, level0)
+		} else {
+			dsp.VpxLpfVertical16Thr(plane, ss1, pitch, level1)
+		}
+	}
+	if m := (code >> 2) & 3; m != 0 {
+		if m == 3 {
+			dsp.VpxLpfVertical8DualThr(plane, ss0, pitch, level0, level1)
+		} else if m == 1 {
+			dsp.VpxLpfVertical8Thr(plane, ss0, pitch, level0)
+		} else {
+			dsp.VpxLpfVertical8Thr(plane, ss1, pitch, level1)
+		}
+	}
+	if m := (code >> 4) & 3; m != 0 {
+		if m == 3 {
+			dsp.VpxLpfVertical4DualThr(plane, ss0, pitch, level0, level1)
+		} else if m == 1 {
+			dsp.VpxLpfVertical4Thr(plane, ss0, pitch, level0)
+		} else {
+			dsp.VpxLpfVertical4Thr(plane, ss1, pitch, level1)
+		}
+	}
+	if m := code >> 6; m != 0 {
+		if m == 3 {
+			dsp.VpxLpfVertical4DualThr(plane, ss0+4, pitch, level0, level1)
+		} else if m == 1 {
+			dsp.VpxLpfVertical4Thr(plane, ss0+4, pitch, level0)
+		} else {
+			dsp.VpxLpfVertical4Thr(plane, ss1+4, pitch, level1)
+		}
 	}
 }
 
