@@ -71,6 +71,19 @@ func vp9ModesPatches() []Patch {
 		"\t\t\t\t// is built in a temporary and copied with 16-byte loads of 8-byte stores\n" +
 		"\t\t\t\t// (store-forwarding stalls, about 6 % of the 1-tile clip in perf annotate).\n"
 	return []Patch{
+		// readVP9ResidueBlock computes the context offsets of the plane in hand, not those of all
+		// three planes up front (vpx v0.5.11).
+		{"\taboveOffsets, leftOffsets := d.vp9PlaneContextOffsets(miRow, miCol)\n\tmiRows := int((hdr.Height + 7) >> 3)\n",
+			"\tmiRows := int((hdr.Height + 7) >> 3)\n"},
+		{"\t\taboveBase := aboveOffsets[plane]\n\t\tleftBase := leftOffsets[plane]\n",
+			"\t\t// Context offsets of this plane only (the other planes' are not needed).\n" +
+				"\t\taboveBase := (miCol * 2) >> pd.SubsamplingX\n" +
+				"\t\tvar leftBase int\n" +
+				"\t\tif n := len(pd.LeftContext); n&(n-1) == 0 {\n" +
+				"\t\t\tleftBase = ((miRow * 2) >> pd.SubsamplingY) & (n - 1)\n" +
+				"\t\t} else {\n" +
+				"\t\t\tleftBase = ((miRow * 2) >> pd.SubsamplingY) % n\n" +
+				"\t\t}\n"},
 		{"\tvar mv, refMv, nearNearest [2]vp9dec.MV\n", "\tvar refMv, nearNearest [2]vp9dec.MV\n"},
 		{"\tif vp9dec.AssignMv(mi.Mode, &mv, &refMv, &nearNearest,\n",
 			"\t// AssignMv writes the 4-byte vectors straight into mi.Mv: filling a local pair and copying it\n" +
