@@ -68,7 +68,7 @@ not compared.
   kept; the direct entry subsumes it. Measured on fractal, alone (load 0.2), core 3,
   `GOAMD64=v1 GOEXPERIMENT=simd`, crowd-vp9-1tile, 9 interleaved rounds, 3 binary copies per
   variant: v0.5.9 5079 / 5080 / 5082 median us/frame, v0.5.10 4895 / 4927 / 4949, 5080 to 4927 =
-  -3.1 %. The call refuses (returns false, the caller falls back) an offset that precedes the
+  -3.0 %. The call refuses (returns false, the caller falls back) an offset that precedes the
   plane, a non-positive size, a filter index outside 0..3 (the 4-tap set, index 4, is refused), a
   subpel position outside 0..15, a 2-D block larger than 64x64 and, for a whole-pel copy, an
   offset past the plane or a destination stride under the width; each bound is a test. Scaled

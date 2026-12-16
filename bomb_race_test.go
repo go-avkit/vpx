@@ -10,6 +10,8 @@ package vpx_test
 // thread, all of it counted by RLIMIT_AS, so a 2 GiB limit leaves a race build with no room for
 // the thread the GC or the watchdog asks for next: pthread_create fails and the child aborts
 // (exit 2) before it decodes anything, on a schedule that depends on how many threads are alive.
-// The limit stays far under the 6 GiB a frame of 65536x65536 would ask for, and the watchdog (512
-// MiB from the system) and GOMEMLIMIT are the same in both builds.
-const bombAddressSpace = 16 << 30
+// 4 GiB stays under the 6 GiB a frame of 65536x65536 asks for (12 GiB in profile 2), so the limit
+// still refuses an unbounded frame by itself; 40 of 40 child runs pass at 3, 4 and 5 GiB on a
+// 32-core host, against 6 of 20 at 2 GiB. The watchdog (512 MiB from the system) and GOMEMLIMIT
+// are the same in both builds.
+const bombAddressSpace = 4 << 30
