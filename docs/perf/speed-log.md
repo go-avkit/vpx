@@ -57,11 +57,19 @@ not compared.
 - Loop filter (K1), the parts left: the single-edge `Thr` entry points (`vpxLpf*4/8/16`, one 8-line
   edge) and the high-bit-depth paths still use the scalar or `pixel.LoopFilter` code; the NEON
   kernels are an open issue in `go-videodsp/kernels`.
-- Convolution, the parts left: the fused 2-D kernel `mc.VP9Convolve8` and `mc.VP9Convolve8Avg` is
-  not wired (their 71x64 stack intermediate is zeroed on every call, which costs about as much as
-  the passes at 4x4 and 8x8; the decoder's separate horizontal and vertical passes through its
-  pooled scratch already run the kernels). Fusing the averaging into the vertical pass of the
-  2-D average (horizontal into the scratch, `mc.VP9Convolve8AvgV` into dst, instead of the 2-D
-  result then `VpxConvolveAvg`) was tried and measured 1.004x on the 1-tile clip, under the 5 %
-  bar, and not kept. Widths other than 4, 8, 16 and the multiples of 32, filter rows the
-  exactness proof rejects, and non-unit steps keep the old code. NEON kernels: go-videodsp/kernels#42.
+- Convolution, the parts left. The unscaled inter path no longer goes through the decoder's
+  separate horizontal, vertical and 2-D layers (vpx#29, v0.5.10): `vp9ConvolveUnscaledTmp` makes
+  one call to `mc.VP9Convolve8Into` (kernels v0.30.0), which proves the window once, takes the
+  taps by index, and runs the 2-D form as a horizontal pass into the decoder's own
+  `convScratch2D` (71x64, never cleared: the zeroed stack intermediate of `mc.VP9Convolve8` cost
+  about as much as the passes at 4x4 and 8x8) then the vertical pass, with the compound average
+  applied in that second pass, so a 2-D average is two passes and not three. Fusing the average
+  into the vertical pass in the old layered design was measured 1.004x on the 1-tile clip and not
+  kept; the direct entry subsumes it. Measured on fractal, alone (load 0.2), core 3,
+  `GOAMD64=v1 GOEXPERIMENT=simd`, crowd-vp9-1tile, 9 interleaved rounds, 3 binary copies per
+  variant: v0.5.9 5079 / 5080 / 5082 median us/frame, v0.5.10 4895 / 4927 / 4949, 5080 to 4927 =
+  -3.1 %. The call refuses (returns false, the caller falls back) an offset that precedes the
+  plane, a non-positive size, a filter index outside 0..3 (the 4-tap set, index 4, is refused), a
+  subpel position outside 0..15, a 2-D block larger than 64x64 and, for a whole-pel copy, an
+  offset past the plane or a destination stride under the width; each bound is a test. Scaled
+  references and non-unit steps keep the old code. NEON kernels: go-videodsp/kernels#42.
