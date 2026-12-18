@@ -80,3 +80,9 @@ not compared.
   rounds, one binary per variant: v0.5.13 median 4812 / best 4644, this change 4798 / 4588 us/frame
   (-0.3 % median, -1.2 % best). The plan's 150-220 us estimate was not reached: the second proof
   was about 14 us at the median, inside the round-to-round noise (about 2 %).
+- Transform scratch sized to the block: `inverseTransformGenericGo` zeroed a 4 KiB `[1024]int32` for
+  every 4x4, 8x8 and 16x16 block too. The column pass reads rows the row pass did not write (when
+  `rows` < n), so the zeroing is required; it now covers n*n entries (64 B, 256 B, 1 KiB, 4 KiB).
+  fractal (load 0.1), core 3, crowd-vp9-1tile, 27 interleaved rounds: v0.5.13 median 4758 / best
+  4729, this change 4741 / 4691 us/frame (-0.4 % median, -0.8 % best), inside the noise (about 2 %).
+  `inverseTransformGenericGo` is 2.4 % flat of the profile, so 1 % of it is the most this could give.
