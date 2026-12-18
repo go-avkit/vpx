@@ -74,3 +74,9 @@ not compared.
   subpel position outside 0..15, a 2-D block larger than 64x64 and, for a whole-pel copy, an
   offset past the plane or a destination stride under the width; each bound is a test. Scaled
   references and non-unit steps keep the old code. NEON kernels: go-videodsp/kernels#42.
+- Trusted convolve entry (kernels v0.32.2 `mc.VP9Convolve8Trusted`): `vp9ConvolveUnscaledTmp`
+  proves the window once in plain arithmetic and no longer lets the kernel prove it again. Measured
+  on fractal (load 0.1), core 3, `GOAMD64=v1 GOEXPERIMENT=simd`, crowd-vp9-1tile, 27 interleaved
+  rounds, one binary per variant: v0.5.13 median 4812 / best 4644, this change 4798 / 4588 us/frame
+  (-0.3 % median, -1.2 % best). The plan's 150-220 us estimate was not reached: the second proof
+  was about 14 us at the median, inside the round-to-round noise (about 2 %).
