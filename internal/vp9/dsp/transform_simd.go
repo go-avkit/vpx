@@ -47,6 +47,9 @@ func inverseTransformGo(input []int16, dst []byte, stride, n, rows, tx int) bool
 	if !pixel.Enabled || len(input) < n*rows || stride < n || len(dst) < (n-1)*stride+n {
 		return false
 	}
+	if itxKernel(input, dst, stride, n, rows, tx) {
+		return true
+	}
 	if tx == 0 {
 		if inverseDCTWideGo(input, dst, stride, n, rows) {
 			return true
