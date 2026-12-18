@@ -86,3 +86,14 @@ not compared.
   fractal (load 0.1), core 3, crowd-vp9-1tile, 27 interleaved rounds: v0.5.13 median 4758 / best
   4729, this change 4741 / 4691 us/frame (-0.4 % median, -0.8 % best), inside the noise (about 2 %).
   `inverseTransformGenericGo` is 2.4 % flat of the profile, so 1 % of it is the most this could give.
+- Mode and MV parse, two more store-forwarding stalls (generator patches, `patches_stalls.go`).
+  `FindInterMvRefsFieldsIdx` returned its candidate pair as a `[2]MV` filled with 4-byte stores and
+  reloaded by the caller's return copy with one 8-byte load (half of that function's cycles in perf
+  annotate): it now returns `(MV, MV, int)`. `storeVP9CurrentFrameMvs` built a `MvRef` temporary
+  (2-byte plus 8-byte stores) and reloaded it with an 8-byte plus a 2-byte load per element (70 % of
+  its cycles): the first row is now written by field stores. Output is bit-identical (decode tests,
+  `FuzzVP9Decode`). fractal (load 0.4), core 3, crowd-vp9-1tile, 11 interleaved rounds, one binary
+  per variant, `perf stat`: instructions:u 84.670 G -> 84.590 G (-0.09 %, spread 0.001 %), cycles:u
+  min 24.416 G -> 24.236 G (-0.7 %), wall min 5513 -> 5473 ms (-0.7 %, about 33 us/frame of 1199).
+  The plan's 240 us ceiling for these two functions was not reached; the rest of the mode and MV
+  parse excess over libvpx is instruction count (the logic around the bool reads), not a stall.

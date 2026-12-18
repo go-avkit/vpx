@@ -43,7 +43,7 @@ func FindInterMvRefsFieldsIdx(miGrid []NeighborMi, miIdx []int32,
 	refFrame int8,
 	signBias [MaxRefFrames]uint8,
 	block int,
-) ([2]MV, int) {
+) (MV, MV, int) {
 	var out [2]MV
 	count := 0
 	normalizeCount := false
@@ -184,7 +184,7 @@ done:
 	for i := 0; i < count; i++ {
 		ClampMvRef(&out[i], miRows, miCols, miRow, miCol, bsize)
 	}
-	return out, count
+	return out[0], out[1], count
 }
 
 var idxNColumnToSubblock = [4][2]int{
@@ -245,17 +245,17 @@ func scaleDiffRefMv(mv MV, candRef, refFrame int8,
 
 // InterModeMvCandidate selects the NEARESTMV/NEARMV candidate returned by the
 // VP9 MV-ref scan.
-func InterModeMvCandidate(refs [2]MV, count int,
+func InterModeMvCandidate(ref0, ref1 MV, count int,
 	mode common.PredictionMode,
 ) MV {
 	if mode == common.NearMv {
 		if count > 1 {
-			return refs[1]
+			return ref1
 		}
 		return MV{}
 	}
 	if count > 0 {
-		return refs[0]
+		return ref0
 	}
 	return MV{}
 }

@@ -676,10 +676,9 @@ func (d *VP9Decoder) readVP9InterBlockModeInfo(r *bitstream.Reader,
 				} else if bMode == common.NewMv && !gotMvRefsForNew {
 					halves := 1 + isCompound
 					for ref := range halves {
-						refList, _ := d.vp9FindInterMvRefsForBlock(tile, miRows, miCols,
+						best, _, _ := d.vp9FindInterMvRefsForBlock(tile, miRows, miCols,
 							miRow, miCol, mi.SbType, common.NewMv,
 							mi.RefFrame[ref], signBias, -1)
-						best := refList[0]
 						vp9dec.LowerMvPrecision(&best, hdr.AllowHighPrecisionMv)
 						refMv[ref] = best
 					}
@@ -711,9 +710,9 @@ func (d *VP9Decoder) readVP9InterBlockModeInfo(r *bitstream.Reader,
 	if mi.Mode != common.ZeroMv {
 		halves := 1 + isCompound
 		for ref := range halves {
-			refList, refCount := d.vp9FindInterMvRefs(tile, miRows, miCols,
+			ref0, ref1, refCount := d.vp9FindInterMvRefs(tile, miRows, miCols,
 				miRow, miCol, mi.SbType, mi.Mode, mi.RefFrame[ref], signBias)
-			best := vp9dec.InterModeMvCandidate(refList, refCount, mi.Mode)
+			best := vp9dec.InterModeMvCandidate(ref0, ref1, refCount, mi.Mode)
 			vp9dec.LowerMvPrecision(&best, hdr.AllowHighPrecisionMv)
 			refMv[ref] = best
 			nearNearest[ref] = best
@@ -742,7 +741,7 @@ func (d *VP9Decoder) vp9FindInterMvRefs(tile vp9dec.TileBounds,
 	mode common.PredictionMode,
 	refFrame int8,
 	signBias [vp9dec.MaxRefFrames]uint8,
-) ([2]vp9dec.MV, int) {
+) (vp9dec.MV, vp9dec.MV, int) {
 	return vp9dec.FindInterMvRefsFieldsIdx(d.miGrid, d.miIdx, d.usePrevFrameMvs,
 		d.prevFrameMvs, d.prevFrameMvRows, d.prevFrameMvCols,
 		tile, miRows, miCols, miRow, miCol, bsize, mode, refFrame,
@@ -756,7 +755,7 @@ func (d *VP9Decoder) vp9FindInterMvRefsForBlock(tile vp9dec.TileBounds,
 	refFrame int8,
 	signBias [vp9dec.MaxRefFrames]uint8,
 	block int,
-) ([2]vp9dec.MV, int) {
+) (vp9dec.MV, vp9dec.MV, int) {
 	return vp9dec.FindInterMvRefsFieldsIdx(d.miGrid, d.miIdx, d.usePrevFrameMvs,
 		d.prevFrameMvs, d.prevFrameMvRows, d.prevFrameMvCols,
 		tile, miRows, miCols, miRow, miCol, bsize, mode, refFrame,
@@ -772,8 +771,9 @@ func (d *VP9Decoder) vp9AppendSub8x8MvsForIdx(tile vp9dec.TileBounds,
 	signBias [vp9dec.MaxRefFrames]uint8,
 ) vp9dec.MV {
 	mi := &d.miGrid[miRow*miCols+miCol]
-	refList, refCount := d.vp9FindInterMvRefsForBlock(tile, miRows, miCols,
+	ref0, ref1, refCount := d.vp9FindInterMvRefsForBlock(tile, miRows, miCols,
 		miRow, miCol, bsize, mode, refFrame, signBias, block)
+	refList := [2]vp9dec.MV{ref0, ref1}
 	switch block {
 	case 0:
 		return refList[refCount-1]
@@ -1670,10 +1670,13 @@ func (d *VP9Decoder) storeVP9CurrentFrameMvs(miRows, miCols, miRow, miCol,
 	if miRow >= yEnd || miCol >= xEnd {
 		return
 	}
-	v := vp9dec.MvRef{RefFrame: mi.RefFrame, Mv: mi.Mv}
+	rf0, rf1 := mi.RefFrame[0], mi.RefFrame[1]
+	m0, m1 := mi.Mv[0], mi.Mv[1]
 	firstRow := d.curFrameMvs[miRow*miCols+miCol : miRow*miCols+xEnd]
 	for x := range firstRow {
-		firstRow[x] = v
+		e := &firstRow[x]
+		e.RefFrame[0], e.RefFrame[1] = rf0, rf1
+		e.Mv[0], e.Mv[1] = m0, m1
 	}
 	for r := miRow + 1; r < yEnd; r++ {
 		copy(d.curFrameMvs[r*miCols+miCol:r*miCols+xEnd], firstRow)
