@@ -23,9 +23,37 @@ func itxCases() []itxCase {
 	return cs
 }
 
-// TestItxKernelMatchesGoPath drives the kernel and the Go path it replaces over the same
+// itxScalarRef runs the scalar port of libvpx's C (the eob-tiered idct*_AddScalar and
+// iht*_AddScalar) on dst.
+func itxScalarRef(in []int16, dst []byte, stride int, c itxCase) {
+	switch {
+	case c.tx != 0 && c.n == 8:
+		iht8x8_64AddScalar(in, dst, stride, c.tx)
+	case c.tx != 0:
+		iht16x16_256AddScalar(in, dst, stride, c.tx)
+	case c.n == 8 && c.k == 4:
+		idct8x8_12AddScalar(in, dst, stride)
+	case c.n == 8:
+		idct8x8_64AddScalar(in, dst, stride)
+	case c.n == 16 && c.k == 4:
+		idct16x16_10AddScalar(in, dst, stride)
+	case c.n == 16 && c.k == 8:
+		idct16x16_38AddScalar(in, dst, stride)
+	case c.n == 16:
+		idct16x16_256AddScalar(in, dst, stride)
+	case c.k == 8:
+		idct32x32_34AddScalar(in, dst, stride)
+	case c.k == 16:
+		idct32x32_135AddScalar(in, dst, stride)
+	default:
+		idct32x32_1024AddScalar(in, dst, stride)
+	}
+}
+
+// TestItxKernelMatchesGoPath drives the kernel and the scalar port of libvpx's C over the same
 // random blocks, small coefficients and the full int16 range (the intermediate wrap-around of
-// untrusted input), and requires identical bytes.
+// untrusted input), and requires identical bytes. (The older Int32x4 Go path drifts from the
+// scalar port by a few blocks in 2000 on out-of-range ADST input; the kernel does not.)
 func TestItxKernelMatchesGoPath(t *testing.T) {
 	if !cpu.HasAVX2 {
 		t.Skip("no AVX2")
@@ -37,16 +65,7 @@ func TestItxKernelMatchesGoPath(t *testing.T) {
 			in := make([]int16, c.n*c.n)
 			for r := 0; r < c.k; r++ {
 				for col := 0; col < c.k; col++ {
-					// The ADST paths wrap at 16 bits like libvpx's SIMD,
-					// the Go path keeps 32-bit intermediates like libvpx's C
-					// (CONFIG_EMULATE_HARDWARE off): they agree on every
-					// in-range stream and may differ only on coefficients no
-					// conforming stream produces, so ADST is bounded to +-2000
-					// and the DCT, which agrees everywhere, takes full range.
 					lim := 32768
-					if c.tx != 0 {
-						lim = 2000
-					}
 					switch it % 3 {
 					case 0:
 						in[r*c.n+col] = int16(int(next()%2001) - 1000)
@@ -68,12 +87,9 @@ func TestItxKernelMatchesGoPath(t *testing.T) {
 			if !itxKernel(in, a, stride, c.n, c.k, c.tx) {
 				t.Fatalf("n=%d k=%d tx=%d: kernel refused", c.n, c.k, c.tx)
 			}
-			tmp := make([]int32, c.n*c.n)
-			if !inverseTransformGenericGo(in, b, stride, c.n, c.k, c.tx, tmp) {
-				t.Fatalf("n=%d k=%d tx=%d: Go path refused", c.n, c.k, c.tx)
-			}
+			itxScalarRef(in, b, stride, c)
 			if !bytes.Equal(a, b) {
-				t.Fatalf("n=%d k=%d tx=%d iteration %d: kernel and Go path differ", c.n, c.k, c.tx, it)
+				t.Fatalf("n=%d k=%d tx=%d iteration %d: kernel and scalar libvpx port differ", c.n, c.k, c.tx, it)
 			}
 		}
 	}
