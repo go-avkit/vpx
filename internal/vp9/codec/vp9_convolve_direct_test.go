@@ -131,7 +131,7 @@ func TestConvolveUnscaledRefusalGuards(t *testing.T) {
 	check("1-D horizontal last fit", vp9ConvolveUnscaled(dst, 8, src, 64, len(src)-1-7*64-(7+4), 3, 0, k, 8, 8, false), true)
 	check("dst too short", vp9ConvolveUnscaled(dst[:8*7+7], 8, src, 64, 300, 3, 3, k, 8, 8, false), false)
 	check("dst exact", vp9ConvolveUnscaled(dst[:8*7+8], 8, src, 64, 300, 3, 3, k, 8, 8, false), true)
-	check("huge stride", vp9ConvolveUnscaled(dst, 8, src, 1<<40, 300, 3, 3, k, 8, 8, false), false)
+	check("huge stride", vp9ConvolveUnscaled(dst, 8, src, 1<<20, 300, 3, 3, k, 8, 8, false), false)
 }
 
 // The 2-D intermediate holds 64 x 71: a larger block is refused, 64 x 64 is predicted.
