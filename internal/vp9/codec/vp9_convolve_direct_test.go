@@ -123,6 +123,15 @@ func TestConvolveUnscaledRefusalGuards(t *testing.T) {
 	check("negative src stride", vp9ConvolveUnscaled(dst, 8, src, -64, 100, 0, 0, k, 8, 8, false), false)
 	check("offset 3 ok", vp9ConvolveUnscaled(dst, 8, src, 64, 3, 8, 0, k, 8, 8, false), true)
 	check("offset 2 before", vp9ConvolveUnscaled(dst, 8, src, 64, 2, 8, 0, k, 8, 8, false), false)
+	// the window past the end of src or dst is refused, exactly at the edge (the proof is vpx's own)
+	check("2-D last fit", vp9ConvolveUnscaled(dst, 8, src, 64, len(src)-1-(7+4)*64-(7+4), 3, 3, k, 8, 8, false), true)
+	check("2-D one past the last fit", vp9ConvolveUnscaled(dst, 8, src, 64, len(src)-(7+4)*64-(7+4), 3, 3, k, 8, 8, false), false)
+	check("2-D window past src", vp9ConvolveUnscaled(dst, 8, src, 64, len(src)-3*64, 3, 3, k, 8, 8, false), false)
+	check("1-D horizontal window past src", vp9ConvolveUnscaled(dst, 8, src, 64, len(src)-4, 3, 0, k, 8, 8, false), false)
+	check("1-D horizontal last fit", vp9ConvolveUnscaled(dst, 8, src, 64, len(src)-1-7*64-(7+4), 3, 0, k, 8, 8, false), true)
+	check("dst too short", vp9ConvolveUnscaled(dst[:8*7+7], 8, src, 64, 300, 3, 3, k, 8, 8, false), false)
+	check("dst exact", vp9ConvolveUnscaled(dst[:8*7+8], 8, src, 64, 300, 3, 3, k, 8, 8, false), true)
+	check("huge stride", vp9ConvolveUnscaled(dst, 8, src, 1<<20, 300, 3, 3, k, 8, 8, false), false)
 }
 
 // The 2-D intermediate holds 64 x 71: a larger block is refused, 64 x 64 is predicted.

@@ -2,8 +2,6 @@ package codec
 
 import (
 	"github.com/go-videodsp/kernels/mc"
-
-	"github.com/go-avkit/vpx/internal/vp9/tables"
 )
 
 const (
@@ -30,25 +28,28 @@ func vp9ConvolveUnscaledTmp(
 	subpelX, subpelY int, filter int,
 	w, h int, avg bool, scratch *[vp9ConvScratchSize]byte,
 ) bool {
-	offX, offY := 0, 0
-	if subpelX != 0 {
-		offX = tables.SubpelTaps/2 - 1
+	if w <= 0 || h <= 0 || w > vp9ConvMaxW || h > vp9ConvMaxW ||
+		uint(filter) > mc.VP9FilterBilinear || uint(subpelX) > 15 || uint(subpelY) > 15 ||
+		uint(srcStride) >= 1<<20 || uint(dstStride) >= 1<<20 || dstStride < w {
+		return false
 	}
+	// The window is proved here, once, in plain arithmetic that cannot wrap (w, h <= 64 and
+	// both strides under 2^20, so every product is under 2^27; the right-hand sides are
+	// compared against len - 1 - offset, never added to the offset).
+	rowsBefore, rowsAfter, colsBefore, colsAfter := 0, 0, 0, 0
 	if subpelY != 0 {
-		offY = tables.SubpelTaps/2 - 1
+		rowsBefore, rowsAfter = 3, 4
 	}
-	if srcOffset-offX-offY*srcStride < 0 || srcStride < 0 || w <= 0 || h <= 0 ||
-		filter < 0 || filter > mc.VP9FilterBilinear || subpelX < 0 || subpelX > 15 || subpelY < 0 || subpelY > 15 {
+	if subpelX != 0 {
+		colsBefore, colsAfter = 3, 4
+	}
+	if srcOffset < 0 || srcOffset >= len(src) ||
+		srcOffset < rowsBefore*srcStride+colsBefore ||
+		(h-1+rowsAfter)*srcStride+(w-1+colsAfter) > len(src)-1-srcOffset ||
+		(h-1)*dstStride+w > len(dst) {
 		return false
 	}
-	if subpelX == 0 && subpelY == 0 && (srcOffset >= len(src) || dstStride < w) {
-		return false
-	}
-	if subpelX != 0 && subpelY != 0 && (w > vp9ConvMaxW || h > vp9ConvMaxW) {
-		return false // the 2-D intermediate holds 64 x 71
-	}
-	// One kernel entry: one bounds proof for the window, the taps by index, the 2-D
-	// intermediate in the decoder's block (never cleared).
-	mc.VP9Convolve8Into(dst, dstStride, src, srcOffset, srcStride, scratch, filter, subpelX, subpelY, w, h, avg)
+	// The footprint is proved: the trusted kernel entry does the dispatch and nothing else.
+	mc.VP9Convolve8Trusted(&dst[0], dstStride, &src[srcOffset], srcStride, scratch, filter, subpelX, subpelY, w, h, avg)
 	return true
 }
