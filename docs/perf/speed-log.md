@@ -14,6 +14,7 @@ crowd_run 1080p 300-frame clips, median µs per frame.
 | VP8 six-tap and bilinear prediction, AVX2 (`go-videodsp/kernels` v0.25.0 `mc`: widths 4, 8, 16) | not affected | not affected | 3437 (1.438x, v0.4.0 4942) |
 | VP9 inter prediction: `vp9InterPredictPlaneParams` filled field by field instead of from a composite literal (perf annotate: the literal was built in a temporary and copied with 16-byte loads of 8-byte stores, a store-forwarding stall worth 6 % of the clip) | 5156 (1.034x, v0.5.0 5331; a first run 1.037x) | not run | not affected |
 | VP9 modes: `FrameRefSignBias` built as one 32-bit word (was byte stores read back as a word), and `readVP9InterBlockModeInfo` writes `mi.Mv` directly instead of through a local copied at the end (same store-forwarding stall) | 4956 (1.017x, previous row 5038 in the same run) | not run | not affected |
+| VP9 4x4 and 8x8 8-tap blocks (`go-videodsp/kernels` v0.32.1: two-row horizontal kernels, fused 2-D kernels, bounds proof inlined into `VP9Convolve8Into`; kernels v0.32.0 in the base) | 4734 (1.043x, base 4939; 27 interleaved rounds, core 3, load 1 to 1.3) | not run | not affected |
 
 libvpx single core, same clips (M0 protocol): 2623, 2610, 2427.
 
