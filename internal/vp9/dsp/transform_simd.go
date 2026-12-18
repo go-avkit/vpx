@@ -60,11 +60,25 @@ func inverseTransformGo(input []int16, dst []byte, stride, n, rows, tx int) bool
 			return inverseDCT16Go(input, dst, stride, rows)
 		}
 	}
-	return inverseTransformGenericGo(input, dst, stride, n, rows, tx)
+	// The column pass reads all n rows of tmp, including those past `rows` that the row pass never
+	// writes, so tmp must start zeroed; it is sized to the transform (n*n) so that a 4x4, 8x8 or
+	// 16x16 block clears 64 B, 256 B or 1 KiB and not the 4 KiB of the largest.
+	switch n {
+	case 4:
+		var tmp [16]int32
+		return inverseTransformGenericGo(input, dst, stride, n, rows, tx, tmp[:])
+	case 8:
+		var tmp [64]int32
+		return inverseTransformGenericGo(input, dst, stride, n, rows, tx, tmp[:])
+	case 16:
+		var tmp [256]int32
+		return inverseTransformGenericGo(input, dst, stride, n, rows, tx, tmp[:])
+	}
+	var tmp [1024]int32
+	return inverseTransformGenericGo(input, dst, stride, n, rows, tx, tmp[:])
 }
 
-func inverseTransformGenericGo(input []int16, dst []byte, stride, n, rows, tx int) bool {
-	var tmp [1024]int32
+func inverseTransformGenericGo(input []int16, dst []byte, stride, n, rows, tx int, tmp []int32) bool {
 	var in, out [32]archsimd.Int32x4
 	for row := 0; row < rows; row += 4 {
 		for j := 0; j < n; j += 4 {
