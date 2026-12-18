@@ -434,6 +434,11 @@ var Patches = map[string][]Patch{
 		{"\treturn stride*(rows-1) + visibleWidth\n}\n",
 			"\tif stride > 0 && rows-1 > (math.MaxInt-visibleWidth)/stride {\n\t\treturn math.MaxInt\n\t}\n\treturn stride*(rows-1) + visibleWidth\n}\n"},
 	},
+	// The generic inverse transform's scratch is sized to the block instead of always clearing 4 KiB.
+	"internal/vp9/dsp/transform_simd.go": {
+		{"\treturn inverseTransformGenericGo(input, dst, stride, n, rows, tx)\n}\n\nfunc inverseTransformGenericGo(input []int16, dst []byte, stride, n, rows, tx int) bool {\n\tvar tmp [1024]int32\n",
+			"\t// The column pass reads all n rows of tmp, including those past `rows` that the row pass never\n\t// writes, so tmp must start zeroed; it is sized to the transform (n*n) so that a 4x4, 8x8 or\n\t// 16x16 block clears 64 B, 256 B or 1 KiB and not the 4 KiB of the largest.\n\tswitch n {\n\tcase 4:\n\t\tvar tmp [16]int32\n\t\treturn inverseTransformGenericGo(input, dst, stride, n, rows, tx, tmp[:])\n\tcase 8:\n\t\tvar tmp [64]int32\n\t\treturn inverseTransformGenericGo(input, dst, stride, n, rows, tx, tmp[:])\n\tcase 16:\n\t\tvar tmp [256]int32\n\t\treturn inverseTransformGenericGo(input, dst, stride, n, rows, tx, tmp[:])\n\t}\n\tvar tmp [1024]int32\n\treturn inverseTransformGenericGo(input, dst, stride, n, rows, tx, tmp[:])\n}\n\nfunc inverseTransformGenericGo(input []int16, dst []byte, stride, n, rows, tx int, tmp []int32) bool {\n"},
+	},
 	// The VP9 loop filters of the amd64 port come from go-videodsp/kernels.
 	"internal/vp9/dsp/loopfilter_thr.go": lfKernelPatches(),
 	// The step-16 8-tap convolutions of the amd64 port come from the same module.
