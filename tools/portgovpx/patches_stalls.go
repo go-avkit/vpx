@@ -70,7 +70,7 @@ func vp9ModesPatches() []Patch {
 	const stall = "\t\t\t\t// Field stores into a zeroed variable, not a composite literal: the literal\n" +
 		"\t\t\t\t// is built in a temporary and copied with 16-byte loads of 8-byte stores\n" +
 		"\t\t\t\t// (store-forwarding stalls, about 6 % of the 1-tile clip in perf annotate).\n"
-	return []Patch{
+	return append(vp9MvParsePatches(), []Patch{
 		// readVP9ResidueBlock computes the context offsets of the plane in hand, not those of all
 		// three planes up front (vpx v0.5.11).
 		{"\taboveOffsets, leftOffsets := d.vp9PlaneContextOffsets(miRow, miCol)\n\tmiRows := int((hdr.Height + 7) >> 3)\n",
@@ -108,6 +108,41 @@ func vp9ModesPatches() []Patch {
 		{"\tif scaled || scaledMV.Col != 0 || scaledMV.Row != 0 ||\n\t\t(srcWidth&0x7) != 0 || (srcHeight&0x7) != 0 {\n",
 			"\tif scaled || scaledMV.Col != 0 || scaledMV.Row != 0 ||\n\t\t(srcWidth&0x7) != 0 || (srcHeight&0x7) != 0 ||\n" +
 				"\t\t!vp9SourceWindowFits(srcX, srcOffset, srcStride, len(src), predW, predH) {\n"},
+	}...)
+}
+
+// vp9MvRefsPatches: the MV-candidate scan returns its pair as (MV, MV, int), not as a [2]MV. The
+// array was filled with 4-byte stores and returned through the stack, then reloaded with one 8-byte
+// load, a store-forwarding stall (half of FindInterMvRefsFieldsIdx's cycles in perf annotate).
+func vp9MvRefsPatches() []Patch {
+	return []Patch{
+		{"\tblock int,\n) ([2]MV, int) {\n", "\tblock int,\n) (MV, MV, int) {\n"},
+		{"\treturn out, count\n}\n", "\treturn out[0], out[1], count\n}\n"},
+		{"func InterModeMvCandidate(refs [2]MV, count int,", "func InterModeMvCandidate(ref0, ref1 MV, count int,"},
+		{"\t\t\treturn refs[1]\n", "\t\t\treturn ref1\n"},
+		{"\t\treturn refs[0]\n", "\t\treturn ref0\n"},
+	}
+}
+
+// vp9MvParsePatches follow vp9MvRefsPatches in the callers of the scan, and write the frame's
+// motion vectors of a block (storeVP9CurrentFrameMvs) by field stores: the composite temporary was
+// built with a 2-byte and an 8-byte store and reloaded as an 8-byte and a 2-byte load for every
+// element, a store-forwarding stall (70 % of the function's cycles in perf annotate).
+func vp9MvParsePatches() []Patch {
+	return []Patch{
+		{"\tsignBias [vp9dec.MaxRefFrames]uint8,\n) ([2]vp9dec.MV, int) {\n", "\tsignBias [vp9dec.MaxRefFrames]uint8,\n) (vp9dec.MV, vp9dec.MV, int) {\n"},
+		{"\tblock int,\n) ([2]vp9dec.MV, int) {\n", "\tblock int,\n) (vp9dec.MV, vp9dec.MV, int) {\n"},
+		{"refList, _ := d.vp9FindInterMvRefsForBlock(", "best, _, _ := d.vp9FindInterMvRefsForBlock("},
+		{"\t\t\t\t\t\tbest := refList[0]\n", ""},
+		{"refList, refCount := d.vp9FindInterMvRefs(", "ref0, ref1, refCount := d.vp9FindInterMvRefs("},
+		{"InterModeMvCandidate(refList, refCount, mi.Mode)", "InterModeMvCandidate(ref0, ref1, refCount, mi.Mode)"},
+		{"refList, refCount := d.vp9FindInterMvRefsForBlock(", "ref0, ref1, refCount := d.vp9FindInterMvRefsForBlock("},
+		{"\t\tmiRow, miCol, bsize, mode, refFrame, signBias, block)\n\tswitch block {\n",
+			"\t\tmiRow, miCol, bsize, mode, refFrame, signBias, block)\n\trefList := [2]vp9dec.MV{ref0, ref1}\n\tswitch block {\n"},
+		{"\tv := vp9dec.MvRef{RefFrame: mi.RefFrame, Mv: mi.Mv}\n\tfirstRow := d.curFrameMvs[miRow*miCols+miCol : miRow*miCols+xEnd]\n\tfor x := range firstRow {\n\t\tfirstRow[x] = v\n\t}\n",
+			"\trf0, rf1 := mi.RefFrame[0], mi.RefFrame[1]\n\tm0, m1 := mi.Mv[0], mi.Mv[1]\n" +
+				"\tfirstRow := d.curFrameMvs[miRow*miCols+miCol : miRow*miCols+xEnd]\n\tfor x := range firstRow {\n" +
+				"\t\te := &firstRow[x]\n\t\te.RefFrame[0], e.RefFrame[1] = rf0, rf1\n\t\te.Mv[0], e.Mv[1] = m0, m1\n\t}\n"},
 	}
 }
 
