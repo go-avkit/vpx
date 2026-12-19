@@ -57,3 +57,54 @@ func lfKernelV16Dual(plane []uint8, s, pitch int, b, l, h uint8) bool {
 	lf.VP9LpfV16Dual(plane, s, pitch, b, l, h)
 	return true
 }
+
+// The single (eight-line) edges. The kernels need a stride of at least 16;
+// a smaller one keeps the scalar path.
+
+func lfKernelH4(plane []uint8, s, pitch int, b, l, h uint8) bool {
+	if !cpu.HasAVX2 || pitch < 16 {
+		return false
+	}
+	lf.VP9LpfH4(plane, s, pitch, b, l, h)
+	return true
+}
+
+func lfKernelV4(plane []uint8, s, pitch int, b, l, h uint8) bool {
+	if !cpu.HasAVX2 || pitch < 16 {
+		return false
+	}
+	lf.VP9LpfV4(plane, s, pitch, b, l, h)
+	return true
+}
+
+func lfKernelH8(plane []uint8, s, pitch int, b, l, h uint8) bool {
+	if !cpu.HasAVX2 || pitch < 16 {
+		return false
+	}
+	lf.VP9LpfH8(plane, s, pitch, b, l, h)
+	return true
+}
+
+func lfKernelV8(plane []uint8, s, pitch int, b, l, h uint8) bool {
+	if !cpu.HasAVX2 || pitch < 16 {
+		return false
+	}
+	lf.VP9LpfV8(plane, s, pitch, b, l, h)
+	return true
+}
+
+func lfKernelH16(plane []uint8, s, pitch int, b, l, h uint8) bool {
+	if !cpu.HasAVX2 || pitch < 16 {
+		return false
+	}
+	lf.VP9LpfH16(plane, s, pitch, b, l, h)
+	return true
+}
+
+func lfKernelV16(plane []uint8, s, pitch int, b, l, h uint8) bool {
+	if !cpu.HasAVX2 || pitch < 16 {
+		return false
+	}
+	lf.VP9LpfV16(plane, s, pitch, b, l, h)
+	return true
+}

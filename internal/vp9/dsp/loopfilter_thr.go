@@ -15,6 +15,9 @@ import (
 )
 
 func vpxLpfHorizontal4(plane []uint8, s, pitch int, blimit, limit, thresh uint8) {
+	if lfKernelH4(plane, s, pitch, blimit, limit, thresh) {
+		return
+	}
 	if pixel.LoopFilter(plane, s, pitch, 1, 8, int(blimit), int(limit), int(thresh), 4) {
 		return
 	}
@@ -23,6 +26,9 @@ func vpxLpfHorizontal4(plane []uint8, s, pitch int, blimit, limit, thresh uint8)
 }
 
 func vpxLpfVertical4(plane []uint8, s, pitch int, blimit, limit, thresh uint8) {
+	if lfKernelV4(plane, s, pitch, blimit, limit, thresh) {
+		return
+	}
 	if pixel.LoopFilter(plane, s, 1, pitch, 8, int(blimit), int(limit), int(thresh), 4) {
 		return
 	}
@@ -59,6 +65,9 @@ func vpxLpfVertical4Dual(plane []uint8, s, pitch int,
 }
 
 func vpxLpfHorizontal8(plane []uint8, s, pitch int, blimit, limit, thresh uint8) {
+	if lfKernelH8(plane, s, pitch, blimit, limit, thresh) {
+		return
+	}
 	if pixel.LoopFilter(plane, s, pitch, 1, 8, int(blimit), int(limit), int(thresh), 8) {
 		return
 	}
@@ -67,6 +76,9 @@ func vpxLpfHorizontal8(plane []uint8, s, pitch int, blimit, limit, thresh uint8)
 }
 
 func vpxLpfVertical8(plane []uint8, s, pitch int, blimit, limit, thresh uint8) {
+	if lfKernelV8(plane, s, pitch, blimit, limit, thresh) {
+		return
+	}
 	if pixel.LoopFilter(plane, s, 1, pitch, 8, int(blimit), int(limit), int(thresh), 8) {
 		return
 	}
@@ -111,6 +123,9 @@ func vpxLpfVertical8Dual(plane []uint8, s, pitch int,
 }
 
 func vpxLpfHorizontal16(plane []uint8, s, pitch int, blimit, limit, thresh uint8) {
+	if lfKernelH16(plane, s, pitch, blimit, limit, thresh) {
+		return
+	}
 	if pixel.LoopFilter(plane, s, pitch, 1, 8, int(blimit), int(limit), int(thresh), 16) {
 		return
 	}
@@ -130,6 +145,9 @@ func vpxLpfHorizontal16Dual(plane []uint8, s, pitch int, blimit, limit, thresh u
 }
 
 func vpxLpfVertical16(plane []uint8, s, pitch int, blimit, limit, thresh uint8) {
+	if lfKernelV16(plane, s, pitch, blimit, limit, thresh) {
+		return
+	}
 	if pixel.LoopFilter(plane, s, 1, pitch, 8, int(blimit), int(limit), int(thresh), 16) {
 		return
 	}
