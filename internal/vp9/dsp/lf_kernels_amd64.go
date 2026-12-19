@@ -7,7 +7,7 @@ import (
 	"github.com/go-videodsp/kernels/lf"
 )
 
-// The sixteen-line loop filters of go-videodsp/kernels (AVX2). Each reports
+// The dual (sixteen-line) loop filters of go-videodsp/kernels (AVX2). Each reports
 // whether it ran; false sends the caller to the paths it had before.
 
 func lfKernelH4Dual(plane []uint8, s, pitch int, b0, l0, h0, b1, l1, h1 uint8) bool {
