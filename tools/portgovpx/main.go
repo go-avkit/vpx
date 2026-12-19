@@ -618,6 +618,12 @@ func lfKernelPatches() []Patch {
 		add("lfKernelV8Dual", two, "\tif blimit0 == blimit1 && limit0 == limit1 && thresh0 == thresh1 &&\n\t\tpixel.LoopFilter(plane, s, 1, pitch, 16,"),
 		add("lfKernelH16Dual", one, "\tif pixel.LoopFilter(plane, s, pitch, 1, 16, int(blimit), int(limit), int(thresh), 16) {"),
 		add("lfKernelV16Dual", one, "\tif pixel.LoopFilter(plane, s, 1, pitch, 16, int(blimit), int(limit), int(thresh), 16) {"),
+		add("lfKernelH4", one, "\tif pixel.LoopFilter(plane, s, pitch, 1, 8, int(blimit), int(limit), int(thresh), 4) {"),
+		add("lfKernelV4", one, "\tif pixel.LoopFilter(plane, s, 1, pitch, 8, int(blimit), int(limit), int(thresh), 4) {"),
+		add("lfKernelH8", one, "\tif pixel.LoopFilter(plane, s, pitch, 1, 8, int(blimit), int(limit), int(thresh), 8) {"),
+		add("lfKernelV8", one, "\tif pixel.LoopFilter(plane, s, 1, pitch, 8, int(blimit), int(limit), int(thresh), 8) {"),
+		add("lfKernelH16", one, "\tif pixel.LoopFilter(plane, s, pitch, 1, 8, int(blimit), int(limit), int(thresh), 16) {"),
+		add("lfKernelV16", one, "\tif pixel.LoopFilter(plane, s, 1, pitch, 8, int(blimit), int(limit), int(thresh), 16) {"),
 	}
 }
 
