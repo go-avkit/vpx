@@ -601,9 +601,10 @@ func convKernelPatches() []Patch {
 	}
 }
 
-// lfKernelPatches makes the six sixteen-line loop filters try the AVX2 kernels
-// of go-videodsp/kernels first (internal/vp9/dsp/lf_kernels_*.go), keeping the
-// code they had as the fallback.
+// lfKernelPatches makes the loop filters try the AVX2 kernels of
+// go-videodsp/kernels first (internal/vp9/dsp/lf_kernels_*.go), keeping the
+// code they had as the fallback: the six dual (sixteen-line) edges and the six
+// single (eight-line) edges.
 func lfKernelPatches() []Patch {
 	two := "blimit0, limit0, thresh0, blimit1, limit1, thresh1"
 	one := "blimit, limit, thresh"
