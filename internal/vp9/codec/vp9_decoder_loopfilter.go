@@ -947,6 +947,9 @@ func vp9FilterSelectivelyVertRow2(subsamplingFactor int,
 	mask16, mask8, mask4, mask4Int uint32,
 	lfi *vp9dec.LoopFilterInfoN, lfl []uint8,
 ) {
+	if lfKernelVertRow2(subsamplingFactor, plane, offset, pitch, mask16, mask8, mask4, mask4Int, lfi, lfl) {
+		return
+	}
 	dualMaskCutoff := uint32(0xffff)
 	lflForward := 8
 	if subsamplingFactor != 0 {
@@ -1027,6 +1030,9 @@ func vp9FilterSelectivelyHoriz(plane []byte, offset, pitch int,
 	mask16, mask8, mask4, mask4Int uint32,
 	lfi *vp9dec.LoopFilterInfoN, lfl []uint8,
 ) {
+	if lfKernelHorizRow(plane, offset, pitch, mask16, mask8, mask4, mask4Int, lfi, lfl) {
+		return
+	}
 	for mask := mask16 | mask8 | mask4 | mask4Int; mask != 0; {
 		count := 1
 		if mask&1 != 0 {

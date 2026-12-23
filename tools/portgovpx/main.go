@@ -444,7 +444,11 @@ var Patches = map[string][]Patch{
 			"\tif itxKernel(input, dst, stride, n, rows, tx) {\n\t\treturn true\n\t}\n\tif tx == 0 {\n\t\tif inverseDCTWideGo(input, dst, stride, n, rows) {\n"},
 	},
 	// The VP9 loop filters of the amd64 port come from go-videodsp/kernels.
-	"internal/vp9/dsp/loopfilter_thr.go": lfKernelPatches(),
+	"internal/vp9/dsp/loopfilter_thr.go": append(lfKernelPatches(), lfThreshPatches()...),
+	// The row loops (filter_selectively_vert_row2 / _horiz) of the amd64 port run in one call of
+	// go-videodsp/kernels (internal/vp9/codec/lf_rows_*.go), keeping the per-edge loops below as
+	// the fallback and the reference.
+	"internal/vp9/codec/vp9_decoder_loopfilter.go": lfRowPatches(),
 	// The step-16 8-tap convolutions of the amd64 port come from the same module.
 	"internal/vp9/dsp/convolve.go": convKernelPatches(),
 	// The VP8 loop filters and sub-pixel predictors of the amd64 port come from the same module.
@@ -625,6 +629,26 @@ func lfKernelPatches() []Patch {
 		add("lfKernelV8", one, "\tif pixel.LoopFilter(plane, s, 1, pitch, 8, int(blimit), int(limit), int(thresh), 8) {"),
 		add("lfKernelH16", one, "\tif pixel.LoopFilter(plane, s, pitch, 1, 8, int(blimit), int(limit), int(thresh), 16) {"),
 		add("lfKernelV16", one, "\tif pixel.LoopFilter(plane, s, 1, pitch, 8, int(blimit), int(limit), int(thresh), 16) {"),
+	}
+}
+
+// lfThreshPatches makes the level record of the loop filters the type of the kernels' row entries
+// (same three bytes, same field names), so that the level table of the decoder is passed to them as
+// it is.
+func lfThreshPatches() []Patch {
+	return []Patch{
+		{"/internal/pixel\"\n)\n", "/internal/pixel\"\n\t\"github.com/go-videodsp/kernels/lf\"\n)\n"},
+		{"type LfThresh struct {\n\tMblim  uint8\n\tLim    uint8\n\tHevThr uint8\n}\n", "type LfThresh = lf.VP9Thr\n"},
+	}
+}
+
+// lfRowPatches makes the two row loops of the 8-bit loop filter try the kernels' row entries first.
+func lfRowPatches() []Patch {
+	return []Patch{
+		{") {\n\tdualMaskCutoff := uint32(0xffff)\n",
+			") {\n\tif lfKernelVertRow2(subsamplingFactor, plane, offset, pitch, mask16, mask8, mask4, mask4Int, lfi, lfl) {\n\t\treturn\n\t}\n\tdualMaskCutoff := uint32(0xffff)\n"},
+		{") {\n\tfor mask := mask16 | mask8 | mask4 | mask4Int; mask != 0; {\n",
+			") {\n\tif lfKernelHorizRow(plane, offset, pitch, mask16, mask8, mask4, mask4Int, lfi, lfl) {\n\t\treturn\n\t}\n\tfor mask := mask16 | mask8 | mask4 | mask4Int; mask != 0; {\n"},
 	}
 }
 
