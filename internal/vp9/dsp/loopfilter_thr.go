@@ -12,6 +12,7 @@ package dsp
 
 import (
 	"github.com/go-avkit/vpx/internal/pixel"
+	"github.com/go-videodsp/kernels/lf"
 )
 
 func vpxLpfHorizontal4(plane []uint8, s, pitch int, blimit, limit, thresh uint8) {
@@ -174,11 +175,7 @@ func vpxLpfVertical16Dual(plane []uint8, s, pitch int, blimit, limit, thresh uin
 // laid out at byte offsets 0/1/2 (asserted in the arm64 dispatch),
 // letting kernels take one pointer per filter level exactly like
 // libvpx's lfthr pointer-based dispatch.
-type LfThresh struct {
-	Mblim  uint8
-	Lim    uint8
-	HevThr uint8
-}
+type LfThresh = lf.VP9Thr
 
 // Pointer-threshold loopfilter entry points for targets without the
 // NEON dispatch: unpack the triplet and defer to the scalar paths.
