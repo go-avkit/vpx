@@ -59,9 +59,10 @@ not compared.
   (`Image`), and the copy of `copyVP9ImageToPublic` runs only with `ByteAlignment` or
   post-processing. The copy the design means is made by go-avkit/decode, and the copy/alloc stage
   is 1.7 % (VP9) and 3.1 % (VP8) of the M0 profile, so F1 is worth at most that.
-- Loop filter (K1), the parts left: the single-edge `Thr` entry points (`vpxLpf*4/8/16`, one 8-line
-  edge) and the high-bit-depth paths still use the scalar or `pixel.LoopFilter` code; the NEON
-  kernels are an open issue in `go-videodsp/kernels`.
+- Loop filter (K1), the parts left: the high-bit-depth paths still use the scalar or
+  `pixel.LoopFilter` code; the NEON kernels are an open issue in `go-videodsp/kernels`. The
+  single-edge `Thr` entry points (one 8-line edge) went to AVX2 in vpx v0.5.19 (kernels v0.35.0)
+  and the row loops to one kernels call in vpx v0.5.20 (kernels v0.38.0); see the rows above.
 - Convolution, the parts left. The unscaled inter path no longer goes through the decoder's
   separate horizontal, vertical and 2-D layers (vpx#29, v0.5.10): `vp9ConvolveUnscaledTmp` makes
   one call to `mc.VP9Convolve8Into` (kernels v0.30.0), which proves the window once, takes the
