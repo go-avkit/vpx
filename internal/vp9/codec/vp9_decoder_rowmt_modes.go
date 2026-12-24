@@ -987,8 +987,7 @@ func (d *VP9Decoder) readVP9IntraModeBlockRowMT(r *bitstream.Reader,
 		if !storage.setResidueParsed(miCols, miRow, miCol, false) {
 			return false
 		}
-		aboveOffsets, leftOffsets := d.vp9PlaneContextOffsets(miRow, miCol)
-		vp9dec.ResetSkipContext(d.planes[:], reconBsize, aboveOffsets[:], leftOffsets[:])
+		vp9dec.ResetSkipContext(d.planes[:], reconBsize, miRow, miCol)
 		d.storeVP9CurrentFrameMvs(miRows, miCols, miRow, miCol, xMis, yMis, mi)
 		d.fillVP9DecoderMiGrid(miRows, miCols, miRow, miCol, bsize, mi)
 		return true
@@ -1058,8 +1057,7 @@ func (d *VP9Decoder) readVP9InterModeBlockRowMT(r *bitstream.Reader,
 		if !storage.setResidueParsed(miCols, miRow, miCol, false) {
 			return false
 		}
-		aboveOffsets, leftOffsets := d.vp9PlaneContextOffsets(miRow, miCol)
-		vp9dec.ResetSkipContext(d.planes[:], reconBsize, aboveOffsets[:], leftOffsets[:])
+		vp9dec.ResetSkipContext(d.planes[:], reconBsize, miRow, miCol)
 		d.storeVP9CurrentFrameMvs(miRows, miCols, miRow, miCol, xMis, yMis, mi)
 		d.fillVP9DecoderMiGrid(miRows, miCols, miRow, miCol, bsize, mi)
 		return true

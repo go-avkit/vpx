@@ -506,8 +506,7 @@ func (d *VP9Decoder) readVP9IntraModeBlock(r *bitstream.Reader,
 	}, mi)
 	reconBsize := vp9dec.ModeInfoDecodeBSize(bsize)
 	if mi.Skip != 0 {
-		aboveOffsets, leftOffsets := d.vp9PlaneContextOffsets(miRow, miCol)
-		vp9dec.ResetSkipContext(d.planes[:], reconBsize, aboveOffsets[:], leftOffsets[:])
+		vp9dec.ResetSkipContext(d.planes[:], reconBsize, miRow, miCol)
 		if !d.unsupportedReconstruct {
 			d.reconstructVP9IntraPredictBlock(hdr, mi, out.UvMode, tile,
 				miRow, miCol, reconBsize)
@@ -592,8 +591,7 @@ func (d *VP9Decoder) readVP9InterModeBlock(r *bitstream.Reader,
 
 	reconBsize := vp9dec.ModeInfoDecodeBSize(bsize)
 	if mi.Skip != 0 {
-		aboveOffsets, leftOffsets := d.vp9PlaneContextOffsets(miRow, miCol)
-		vp9dec.ResetSkipContext(d.planes[:], reconBsize, aboveOffsets[:], leftOffsets[:])
+		vp9dec.ResetSkipContext(d.planes[:], reconBsize, miRow, miCol)
 		if !d.unsupportedReconstruct {
 			if isInter != 0 {
 				if !d.reconstructVP9InterPredictBlock(hdr, mi, miRow, miCol, reconBsize) {

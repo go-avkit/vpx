@@ -461,9 +461,12 @@ var Patches = map[string][]Patch{
 		{"fusedH = macroInternalLoopFilter && row > 0", "fusedH = macroInternalLoopFilter && !lfKernels && row > 0"},
 	},
 	// Store-forwarding stalls in the VP9 mode parser (vpx v0.5.1).
-	"internal/vp9/codec/vp9_decoder_modes.go": vp9ModesPatches(),
-	"internal/vp9/decoder/header.go":          vp9HeaderPatches(),
-	"internal/vp9/decoder/inter_mv_refs.go":   vp9MvRefsPatches(),
+	"internal/vp9/codec/vp9_decoder_modes.go": append(vp9ModesPatches(), vp9SkipCtxModesPatches()...),
+	// The skipped-block context reset takes the position, not two arrays of offsets.
+	"internal/vp9/codec/vp9_decoder_rowmt_modes.go": vp9SkipCtxRowMTPatches(),
+	"internal/vp9/decoder/plane.go":                 vp9SkipCtxPlanePatches(),
+	"internal/vp9/decoder/header.go":                vp9HeaderPatches(),
+	"internal/vp9/decoder/inter_mv_refs.go":         vp9MvRefsPatches(),
 	// The 2-D unscaled convolution's intermediate block, owned and never cleared (vpx v0.5.7).
 	// A frame whose planes do not fit an int is refused before any buffer is sized (vpx v0.5.8): see
 	// the "frame_layout.go" entry below.

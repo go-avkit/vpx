@@ -120,7 +120,10 @@ func entropyContextBit(v uint8) int {
 // libvpx zeros the matching window of the above + left entropy
 // context buffers so the coefficient-context cache doesn't carry
 // non-zero residue forward.
-func ResetSkipContext(planes []MacroblockdPlane, bsize common.BlockSize, aboveOffsets, leftOffsets []int) {
+//
+// The position is the block's mode-info row and column; each plane's offsets are computed where
+// they are used (libvpx set_skip_context). The left context wraps at its length.
+func ResetSkipContext(planes []MacroblockdPlane, bsize common.BlockSize, miRow, miCol int) {
 	for i := range planes {
 		pd := &planes[i]
 		planeBsize := GetPlaneBlockSize(bsize, pd)
@@ -129,14 +132,21 @@ func ResetSkipContext(planes []MacroblockdPlane, bsize common.BlockSize, aboveOf
 		}
 		bw := int(common.Num4x4BlocksWideLookup[planeBsize])
 		bh := int(common.Num4x4BlocksHighLookup[planeBsize])
-		if i < len(aboveOffsets) && len(pd.AboveContext) >= aboveOffsets[i]+bw {
+		above := (miCol * 2) >> pd.SubsamplingX
+		if len(pd.AboveContext) >= above+bw {
 			for j := range bw {
-				pd.AboveContext[aboveOffsets[i]+j] = 0
+				pd.AboveContext[above+j] = 0
 			}
 		}
-		if i < len(leftOffsets) && len(pd.LeftContext) >= leftOffsets[i]+bh {
+		var left int
+		if n := len(pd.LeftContext); n&(n-1) == 0 {
+			left = ((miRow * 2) >> pd.SubsamplingY) & (n - 1)
+		} else {
+			left = ((miRow * 2) >> pd.SubsamplingY) % n
+		}
+		if len(pd.LeftContext) >= left+bh {
 			for j := range bh {
-				pd.LeftContext[leftOffsets[i]+j] = 0
+				pd.LeftContext[left+j] = 0
 			}
 		}
 	}
