@@ -52,6 +52,17 @@ not compared.
   amd64 (Go 1.27.4) has no byte `InterleaveLo`/`InterleaveHi`, so the interleave costs three
   operations (two shuffles and an or) per half and the kernel does not beat the widening one by
   construction; it needs either an assembly kernel or a byte unpack in archsimd.
+- VP9 inter ref-MV search rewritten by hand in libvpx's shape (plan §16 candidate 3): the block's
+  fields set once instead of passed on every call, and the sub-8x8 candidate skips of
+  `append_sub8x8_mvs_for_idx`. No measurable gain on the VP9 1-tile crowd clip (Ryzen 9 7950X,
+  go1.27.5, one core, load 6 to 8, three copies of each binary, interleaved, per frame): 61.11 M
+  against 61.14 M instructions, 20.14 M against 19.89 M cycles and 4.54 ms against 4.49 ms, the last
+  two within the spread of the copies. The search's share of instructions went from 2.71 % to
+  2.50 %, while `readVP9InterBlockModeInfo`, into which the new code inlines, went from 4.79 % to
+  5.20 %. The algorithm was mostly there already: the port stops at the first candidate unless the
+  mode is NEARMV and does not search for ZEROMV, as `dec_find_mv_refs` and
+  `read_inter_block_mode_info` do (libvpx v1.17.0). Not kept: the gap that is left is in the code
+  the Go compiler makes, not in the number of candidates visited.
 
 ## Not done
 
