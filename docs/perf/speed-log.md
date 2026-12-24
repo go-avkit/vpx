@@ -22,6 +22,26 @@ crowd_run 1080p 300-frame clips, median µs per frame.
 
 libvpx single core, same clips (M0 protocol): 2623, 2610, 2427.
 
+## Against libvpx v1.17.0 (VP9 1 tile, v0.5.20)
+
+About 1.2 times libvpx on wall time, 1.29 times on user-space cycles. v0.5.19 was run in the same
+rounds as a control. Per frame, medians of 45 runs (15 interleaved rounds, 3 binary copies each of
+v0.5.19, v0.5.20 and libvpx), each run 1200 frames (4 passes of crowd-vp9-1tile; libvpx decodes the
+4x concatenation `crowd4.ivf` with `vpxdec --threads=1`), core 3 of `fractal`, Go 1.27.5,
+`GOEXPERIMENT=simd`, `GOAMD64=v1`, each run started at a 1-minute load of at most 8 (shared machine).
+
+| | v0.5.19 | v0.5.20 | libvpx v1.17.0 |
+|---|---|---|---|
+| wall, fastest run (µs) | 4290 (1.22x) | 4243 (1.21x) | 3521 |
+| wall, median (µs) | 4533 (1.15x) | 4467 (1.13x) | 3944 |
+| cycles:u (M) | 20.02 (1.30x) | 19.76 (1.29x) | 15.37 |
+| instructions:u (M) | 62.28 (1.34x) | 61.09 (1.32x) | 46.35 |
+
+The median wall ratio flatters vpx: the `vpxdec` runs had about 0.5 s of system time per run at the
+median (0.15 to 0.70 s; the Go runs about 25 ms), so use the fastest-run or cycles ratio. In the
+round measured the same way for v0.5.19 alone, the ratios were 1.22x wall median, 1.24x fastest
+run, 1.31x cycles and 1.34x instructions.
+
 The loop-filter row was measured at load 2.8 to 3.1 on core 11, six interleaved rounds against a
 `v0.2.0` test binary; an earlier run on core 5 at load 3.2 had a noisy v0.2.0 side (7.2 to 14 ms
 per frame) and is not used. Kernel speed against the scalar reference, per 16-line edge on Zen 4
