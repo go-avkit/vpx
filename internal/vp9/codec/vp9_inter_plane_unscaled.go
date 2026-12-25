@@ -36,6 +36,10 @@ func vp9SourceWindowFits(srcX, srcOffset, srcStride, srcLen, w, h int) bool {
 //   - the block's footprint is proved here once and the kernel is called without further checks;
 //     a destination or source too small for it, dstStride < bw, or a stride of 1<<20 or more is
 //     refused;
+//   - PRECONDITION, not tested here: 1 <= bw, bh <= 64. The kernel is unchecked and its 2-D
+//     pass filters through a scratch block of mc.VP9ConvScratch bytes, sized for 64x64, the
+//     largest VP9 block. The one caller derives bw and bh from a block size below
+//     vp9dec.BlockSizes; a new caller must hold the same bound;
 //   - the reference's border description (vp9ReferencePlaneBorder) is read only when the source
 //     window leaves the frame, as build_mc_border is only reached then.
 func (d *VP9Decoder) vp9PredictPlaneUnscaled(
@@ -133,7 +137,7 @@ func (d *VP9Decoder) vp9PredictPlaneUnscaled(
 	}
 	// One kernel per prediction, chosen by (subpelX != 0, subpelY != 0) as libvpx's
 	// sf->predict[][][0]; a whole-pel vector is a copy.
-	mc.VP9Convolve8Trusted(&dst[y0*dstStride+x0], dstStride, &src[srcOffset], srcStride,
+	mc.VP9Convolve8Direct(&dst[y0*dstStride+x0], dstStride, &src[srcOffset], srcStride,
 		&d.convScratch2D, filterIdx, subpelX, subpelY, bw, bh, false)
 	return true
 }
