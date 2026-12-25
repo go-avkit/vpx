@@ -36,6 +36,33 @@ func (f *planeFixture) predict(x0, y0, bw, bh int, mv vp9dec.MV) bool {
 		x0, y0, bw, bh, 64, 64, mv)
 }
 
+// The kernel is called unchecked, so a plane too small for the block's footprint, or a stride
+// the proof does not cover, is refused. The first case is the exact size, which is accepted.
+func TestPredictPlaneUnscaledRefusesShortFootprint(t *testing.T) {
+	const lastDst = (8+7)*64 + 8 + 8 // one past the last sample of an 8x8 block at (8,8)
+	for _, c := range []struct {
+		name   string
+		shrink func(f *planeFixture)
+		accept bool
+	}{
+		{"destination of the exact size", func(f *planeFixture) { f.dst = f.dst[:lastDst] }, true},
+		{"destination one sample short", func(f *planeFixture) { f.dst = f.dst[:lastDst-1] }, false},
+		{"source one sample short of the frame", func(f *planeFixture) { f.src = f.src[:len(f.src)-1] }, false},
+		{"stride narrower than the block", func(f *planeFixture) { f.stride = 4 }, false},
+		// Planes large enough for the block at that stride, so the refusal is the only thing
+		// that stops the kernel.
+		{"stride beyond the proof", func(f *planeFixture) {
+			f.stride, f.src, f.dst = 1<<20, make([]byte, 21<<20), make([]byte, 21<<20)
+		}, false},
+	} {
+		f := newPlaneFixture()
+		c.shrink(f)
+		if got := f.predict(8, 8, 8, 8, vp9dec.MV{Col: 4}); got != c.accept {
+			t.Errorf("%s: predict = %v, want %v", c.name, got, c.accept)
+		}
+	}
+}
+
 // A whole-pel vector copies the shifted source window.
 func TestPredictPlaneUnscaledWholePelCopies(t *testing.T) {
 	f := newPlaneFixture()

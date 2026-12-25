@@ -2,6 +2,7 @@ package codec
 
 import (
 	vp9dec "github.com/go-avkit/vpx/internal/vp9/decoder"
+	"github.com/go-videodsp/kernels/mc"
 )
 
 // vp9SourceWindowFits reports whether the w x h block whose top-left pixel is at column srcX and
@@ -32,6 +33,9 @@ func vp9SourceWindowFits(srcX, srcOffset, srcStride, srcLen, w, h int) bool {
 //     border reads replicated edge pixels either way;
 //   - dstRows and srcRows are not computed: the caller has proved (y0+bh)*dstStride <= len(dst)
 //     and (y0+1)*srcStride <= len(src), which is all the checks they fed;
+//   - the block's footprint is proved here once and the kernel is called without further checks;
+//     a destination or source too small for it, dstStride < bw, or a stride of 1<<20 or more is
+//     refused;
 //   - the reference's border description (vp9ReferencePlaneBorder) is read only when the source
 //     window leaves the frame, as build_mc_border is only reached then.
 func (d *VP9Decoder) vp9PredictPlaneUnscaled(
@@ -59,6 +63,9 @@ func (d *VP9Decoder) vp9PredictPlaneUnscaled(
 	srcX := x0 + mvCol>>vp9dec.SubpelBitsConst
 	srcY := y0 + mvRow>>vp9dec.SubpelBitsConst
 	srcOffset := srcY*srcStride + srcX
+	// visible records that the window and its taps lie inside the visible frame, which the frame
+	// plane itself must then hold.
+	visible := false
 	if mvCol != 0 || mvRow != 0 || (srcWidth&0x7) != 0 || (srcHeight&0x7) != 0 ||
 		!vp9SourceWindowFits(srcX, srcOffset, srcStride, len(src), bw, bh) {
 		x1 := srcX + bw
@@ -97,7 +104,19 @@ func (d *VP9Decoder) vp9PredictPlaneUnscaled(
 					src, srcStride, srcWidth, srcHeight, extX0, extY0, extW, extH,
 					borderOffset)
 			}
+		} else {
+			visible = true
 		}
+	}
+	// The kernel is called without checks, so the block's footprint is proved here. The source
+	// window is held, according to the branch taken: a whole-pel one by vp9SourceWindowFits, one
+	// that leaves the frame by the border test or by the size of the extended copy, and one inside
+	// the frame by the frame plane holding it, tested below with the destination. The strides are
+	// bounded first, so that the 64-bit products cannot wrap.
+	if uint(srcStride) >= 1<<20 || uint(dstStride) >= 1<<20 || dstStride < bw ||
+		uint64(y0+bh-1)*uint64(dstStride)+uint64(x0+bw) > uint64(len(dst)) ||
+		visible && uint64(srcHeight-1)*uint64(srcStride)+uint64(srcWidth) > uint64(len(src)) {
+		return false
 	}
 	if srcOffset < 0 || srcOffset >= len(src) {
 		return false
@@ -114,6 +133,7 @@ func (d *VP9Decoder) vp9PredictPlaneUnscaled(
 	}
 	// One kernel per prediction, chosen by (subpelX != 0, subpelY != 0) as libvpx's
 	// sf->predict[][][0]; a whole-pel vector is a copy.
-	return vp9ConvolveUnscaledTmp(dst[y0*dstStride+x0:], dstStride, src, srcStride, srcOffset,
-		subpelX, subpelY, int(filterIdx), bw, bh, false, &d.convScratch2D)
+	mc.VP9Convolve8Trusted(&dst[y0*dstStride+x0], dstStride, &src[srcOffset], srcStride,
+		&d.convScratch2D, filterIdx, subpelX, subpelY, bw, bh, false)
+	return true
 }
