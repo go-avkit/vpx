@@ -49,7 +49,11 @@ func TestPredictPlaneUnscaledRefusesShortFootprint(t *testing.T) {
 		{"destination one sample short", func(f *planeFixture) { f.dst = f.dst[:lastDst-1] }, false},
 		{"source one sample short of the frame", func(f *planeFixture) { f.src = f.src[:len(f.src)-1] }, false},
 		{"stride narrower than the block", func(f *planeFixture) { f.stride = 4 }, false},
-		{"stride beyond the proof", func(f *planeFixture) { f.stride = 1 << 20; f.src = make([]byte, 9<<20) }, false},
+		// Planes large enough for the block at that stride, so the refusal is the only thing
+		// that stops the kernel.
+		{"stride beyond the proof", func(f *planeFixture) {
+			f.stride, f.src, f.dst = 1<<20, make([]byte, 21<<20), make([]byte, 21<<20)
+		}, false},
 	} {
 		f := newPlaneFixture()
 		c.shrink(f)
