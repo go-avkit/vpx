@@ -934,6 +934,10 @@ func (d *VP9Decoder) reconstructVP9InterPredictBlock(
 					}
 				}
 			}
+			// A 4:2:0 block inside the frame: one geometry for Y, one for U and V.
+			if d.vp9PredictBlock420(ref, mi, miRow, miCol, bsize) {
+				return true
+			}
 			for plane := range vp9dec.MaxMbPlane {
 				pd := &d.planes[plane]
 				planeBsize := vp9dec.GetPlaneBlockSize(bsize, pd)

@@ -94,6 +94,12 @@ func vp9ModesPatches() []Patch {
 		{"\t\t\td.countVP9NewMv(mv[ref], refMv[ref])\n", "\t\t\td.countVP9NewMv(mi.Mv[ref], refMv[ref])\n"},
 		{"\tmi.Mv = mv\n\treturn true\n", "\treturn true\n"},
 		unscaledPlanePatch(paramsLiteralPatch("\t\t\t\t", stall, common("len(dst) / dstStride", "len(src) / srcStride", false, true, false)).Old),
+		// A 4:2:0 block whose windows lie inside the frame is predicted by one call for the three
+		// planes (internal/vp9/codec/vp9_inter_block_420.go, not generated); the loop is the fallback.
+		{"\t\t\tfor plane := range vp9dec.MaxMbPlane {\n\t\t\t\tpd := &d.planes[plane]\n\t\t\t\tplaneBsize",
+			"\t\t\t// A 4:2:0 block inside the frame: one geometry for Y, one for U and V.\n" +
+				"\t\t\tif d.vp9PredictBlock420(ref, mi, miRow, miCol, bsize) {\n\t\t\t\treturn true\n\t\t\t}\n" +
+				"\t\t\tfor plane := range vp9dec.MaxMbPlane {\n\t\t\t\tpd := &d.planes[plane]\n\t\t\t\tplaneBsize"},
 		paramsLiteralPatch("\t\t\t", "", common("dstRows", "srcRows", true, true, true)),
 		paramsLiteralPatch("\t\t", "", common("dstRows", "srcRows", true, false, true)),
 		// An unscaled reference takes one kernel call (vp9ConvolveUnscaledTmp, hand-written); only a
