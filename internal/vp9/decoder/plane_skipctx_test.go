@@ -34,6 +34,32 @@ func span(from, n int) []int {
 	return out
 }
 
+// Every block size clears a window of its own width and height in 4x4 units, and nothing beside it.
+func TestResetSkipContextWindow(t *testing.T) {
+	for bsize := common.BlockSize(0); bsize < common.BlockSizes; bsize++ {
+		bw := int(common.Num4x4BlocksWideLookup[bsize])
+		bh := int(common.Num4x4BlocksHighLookup[bsize])
+		planes := []MacroblockdPlane{{AboveContext: ones(48), LeftContext: ones(64)}}
+		ResetSkipContext(planes, bsize, 8, 8)
+		if got := zeroed(planes[0].AboveContext); !slices.Equal(got, span(16, bw)) {
+			t.Errorf("block size %d: above cleared %v, want %v", bsize, got, span(16, bw))
+		}
+		if got := zeroed(planes[0].LeftContext); !slices.Equal(got, span(16, bh)) {
+			t.Errorf("block size %d: left cleared %v, want %v", bsize, got, span(16, bh))
+		}
+	}
+}
+
+func TestClearSkipWindow(t *testing.T) {
+	for n := range 33 {
+		buf := ones(n + 2)
+		clearSkipWindow(buf[1 : 1+n])
+		if got := zeroed(buf); !slices.Equal(got, span(1, n)) {
+			t.Errorf("width %d: cleared %v, want %v", n, got, span(1, n))
+		}
+	}
+}
+
 // The window of each plane follows from the block position: column miCol*2 above, row miRow*2
 // wrapped at the left buffer's length, both shifted by the plane's subsampling.
 func TestResetSkipContextPosition(t *testing.T) {

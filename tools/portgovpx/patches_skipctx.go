@@ -48,7 +48,7 @@ func vp9SkipCtxPlanePatches() []Patch {
 			"\t\t\tfor j := range bh {\n\t\t\t\tpd.LeftContext[leftOffsets[i]+j] = 0\n\t\t\t}\n\t\t}\n",
 			"\t\tabove := (miCol * 2) >> pd.SubsamplingX\n" +
 				"\t\tif len(pd.AboveContext) >= above+bw {\n" +
-				"\t\t\tfor j := range bw {\n\t\t\t\tpd.AboveContext[above+j] = 0\n\t\t\t}\n\t\t}\n" +
+				"\t\t\tclearSkipWindow(pd.AboveContext[above : above+bw])\n\t\t}\n" +
 				"\t\tvar left int\n" +
 				"\t\tif n := len(pd.LeftContext); n&(n-1) == 0 {\n" +
 				"\t\t\tleft = ((miRow * 2) >> pd.SubsamplingY) & (n - 1)\n" +
@@ -56,6 +56,6 @@ func vp9SkipCtxPlanePatches() []Patch {
 				"\t\t\tleft = ((miRow * 2) >> pd.SubsamplingY) % n\n" +
 				"\t\t}\n" +
 				"\t\tif len(pd.LeftContext) >= left+bh {\n" +
-				"\t\t\tfor j := range bh {\n\t\t\t\tpd.LeftContext[left+j] = 0\n\t\t\t}\n\t\t}\n"},
+				"\t\t\tclearSkipWindow(pd.LeftContext[left : left+bh])\n\t\t}\n"},
 	}
 }
