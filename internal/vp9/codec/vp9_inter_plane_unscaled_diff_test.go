@@ -315,11 +315,18 @@ func TestVP9SourceWindowFits(t *testing.T) {
 	}
 }
 
-// The dispatch condition, both ways, read from the source: vp9PredictPlaneUnscaled is called once,
-// and only in reconstructVP9InterPredictBlock, below the high-bit-depth return and inside the
-// conditions single reference, at least 8x8, all planes, reference the size of the frame (not
-// scaled). Compound, sub-8x8, scaled and high-bit-depth blocks therefore take the general path.
+// The dispatch condition, both ways, read from the source: vp9PredictPlaneUnscaled and
+// vp9PredictBlock420 are each called once, and only in reconstructVP9InterPredictBlock, below the
+// high-bit-depth return and inside the conditions single reference, at least 8x8, all planes,
+// reference the size of the frame (not scaled). Compound, sub-8x8, scaled and high-bit-depth blocks
+// therefore take the general path.
 func TestUnscaledPlaneDispatchCondition(t *testing.T) {
+	for _, callee := range []string{"vp9PredictPlaneUnscaled", "vp9PredictBlock420"} {
+		t.Run(callee, func(t *testing.T) { checkUnscaledDispatch(t, callee) })
+	}
+}
+
+func checkUnscaledDispatch(t *testing.T, callee string) {
 	fset := token.NewFileSet()
 	files, err := filepath.Glob("*.go")
 	if err != nil {
@@ -352,19 +359,19 @@ func TestUnscaledPlaneDispatchCondition(t *testing.T) {
 					return true
 				}
 				sel, ok := call.Fun.(*ast.SelectorExpr)
-				if !ok || sel.Sel.Name != "vp9PredictPlaneUnscaled" {
+				if !ok || sel.Sel.Name != callee {
 					return true
 				}
 				calls++
 				if fn.Name.Name != "reconstructVP9InterPredictBlock" {
-					t.Errorf("%s calls vp9PredictPlaneUnscaled", fn.Name.Name)
+					t.Errorf("%s calls %s", fn.Name.Name, callee)
 				}
 				src, _ := os.ReadFile(name)
 				for i, s := range stack {
 					if is, ok := s.(*ast.IfStmt); ok {
 						cond := string(src[fset.Position(is.Cond.Pos()).Offset:fset.Position(is.Cond.End()).Offset])
 						if i+1 < len(stack) && stack[i+1] == ast.Node(is.Cond) {
-							continue // the call is the condition itself (`if !d.vp9PredictPlaneUnscaled(...)`)
+							continue // the call is the condition itself (`if !d.callee(...)`)
 						}
 						// The call must sit in the then-branch: in an else it runs when the guard fails.
 						if i+1 < len(stack) && stack[i+1] != ast.Node(is.Body) {
@@ -420,7 +427,7 @@ func TestUnscaledPlaneDispatchCondition(t *testing.T) {
 		}
 	}
 	if calls != 1 {
-		t.Errorf("vp9PredictPlaneUnscaled is called %d times, want 1", calls)
+		t.Errorf("%s is called %d times, want 1", callee, calls)
 	}
 }
 
