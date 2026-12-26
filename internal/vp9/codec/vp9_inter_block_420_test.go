@@ -38,7 +38,14 @@ func newBlock420(rng *rand.Rand, w, h int) *block420 {
 	return b
 }
 
-func (b *block420) predict() bool {
+// predict fails the test when the prediction panics: a block it cannot do has to be refused.
+func (b *block420) predict(t *testing.T) bool {
+	t.Helper()
+	defer func() {
+		if r := recover(); r != nil {
+			t.Fatalf("panicked instead of refusing the block: %v", r)
+		}
+	}()
 	return b.d.vp9PredictBlock420(b.ref, b.mi, b.miRow, b.miCol, b.bsize)
 }
 
@@ -98,7 +105,7 @@ func TestPredictBlock420MatchesLibvpx(t *testing.T) {
 			}
 		}
 		before := b.output()
-		if got := b.predict(); got != inside {
+		if got := b.predict(t); got != inside {
 			t.Fatalf("accepted=%v, want %v: %dx%d %+v", got, inside, w, h, b)
 		}
 		if inside {
@@ -163,7 +170,7 @@ func TestPredictBlock420RefusesWithoutWriting(t *testing.T) {
 			b.mi.Mv[0] = vp9dec.MV{Row: 5, Col: 11}
 			tc.edit(b)
 			before := b.output()
-			if got := b.predict(); got != tc.ok {
+			if got := b.predict(t); got != tc.ok {
 				t.Fatalf("accepted=%v, want %v", got, tc.ok)
 			}
 			after := b.output()
@@ -247,7 +254,7 @@ func TestReconstructInterBlock420MatchesPlaneLoop(t *testing.T) {
 			copy(v[r*(b.ref.img.VStride+3):], b.ref.img.V[r*b.ref.img.VStride:r*b.ref.img.VStride+uvW])
 		}
 		b.ref.img.V, b.ref.img.VStride = v, b.ref.img.VStride+3
-		if b.predict() {
+		if b.predict(t) {
 			t.Fatal("unequal strides were accepted: the loop would not be compared")
 		}
 		loop := run()
