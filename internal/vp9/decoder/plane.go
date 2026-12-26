@@ -134,9 +134,7 @@ func ResetSkipContext(planes []MacroblockdPlane, bsize common.BlockSize, miRow, 
 		bh := int(common.Num4x4BlocksHighLookup[planeBsize])
 		above := (miCol * 2) >> pd.SubsamplingX
 		if len(pd.AboveContext) >= above+bw {
-			for j := range bw {
-				pd.AboveContext[above+j] = 0
-			}
+			clearSkipWindow(pd.AboveContext[above : above+bw])
 		}
 		var left int
 		if n := len(pd.LeftContext); n&(n-1) == 0 {
@@ -145,9 +143,7 @@ func ResetSkipContext(planes []MacroblockdPlane, bsize common.BlockSize, miRow, 
 			left = ((miRow * 2) >> pd.SubsamplingY) % n
 		}
 		if len(pd.LeftContext) >= left+bh {
-			for j := range bh {
-				pd.LeftContext[left+j] = 0
-			}
+			clearSkipWindow(pd.LeftContext[left : left+bh])
 		}
 	}
 }
