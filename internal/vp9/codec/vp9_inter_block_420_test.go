@@ -243,10 +243,12 @@ func TestVP9VisibleWindowStrideBounds(t *testing.T) {
 	}
 }
 
-// The block-level entry does use the whole-block path. The two paths give the same pixels for every
-// block of a bitstream, so this one is not from a bitstream: it starts below the visible frame, in
-// the padding of the output, and its vector brings it back inside. The loop over the planes skips
-// such a block; the whole-block path, which only needs both windows to be held, writes it.
+// The block-level entry does use the whole-block path. The two paths give the same pixels when the
+// reference holds, to the end of its stride, every row the block starts on, which is so for every
+// reference the decoder makes or stores. So this block is not from a bitstream: it starts below the
+// visible frame, in the padding of the output, and its vector brings it back inside. The loop over
+// the planes skips such a block; the whole-block path, which only needs both windows to be held,
+// writes it.
 func TestReconstructInterBlockUsesPredictBlock420(t *testing.T) {
 	const w, h = 128, 96
 	b := newBlock420(rand.New(rand.NewSource(422)), w, h)
@@ -284,8 +286,10 @@ func TestReconstructInterBlockUsesPredictBlock420(t *testing.T) {
 		}
 	}
 
-	// The control: unequal strides select the loop, which leaves the block alone. If this stops being
-	// true, the comparison above no longer tells the two paths apart.
+	// The control: unequal strides select the loop, which leaves the block alone. This pins the loop's
+	// skip of a block whose start row the reference does not hold; the skip is not a requirement. If
+	// the loop comes to write such a block, the comparison above no longer tells the two paths apart
+	// and this test needs another block.
 	b.ref.img.VStride--
 	for p, got := range reconstruct() {
 		if !bytes.Equal(got, start[p]) {

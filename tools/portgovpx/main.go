@@ -487,6 +487,10 @@ var Patches = map[string][]Patch{
 			"\tif opts.MaxWidth < 0 || opts.MaxHeight < 0 || opts.MaxPixels < 0 {\n"},
 		{"\tif d.opts.MaxHeight > 0 && int(hdr.Height) > d.opts.MaxHeight {\n\t\treturn vp9dec.UncompressedHeader{}, 0, ErrFrameRejected\n\t}\n",
 			"\tif d.opts.MaxHeight > 0 && int(hdr.Height) > d.opts.MaxHeight {\n\t\treturn vp9dec.UncompressedHeader{}, 0, ErrFrameRejected\n\t}\n\tif err := d.checkFrameCap(int(hdr.Width), int(hdr.Height)); err != nil {\n\t\treturn vp9dec.UncompressedHeader{}, 0, err\n\t}\n"},
+		// A reference the caller gives is stored as its visible samples, at its own bit depth (vpx
+		// v0.5.27). store is in reference_store.go, which is not generated.
+		{"func (f *vp9ReferenceFrame) store(src Image) {\n\tf.storeWithRender(src, src.Width, src.Height)\n}\n\nfunc (f *vp9ReferenceFrame) storeWithRender(src Image, renderWidth, renderHeight int) {\n\tf.storeWithRenderAndBitDepth(src, renderWidth, renderHeight, int(vp9dec.Bits8))\n}\n\n",
+			""},
 	},
 	// The same bound for a VP8 key frame (vpx v0.5.9).
 	"internal/vp8/codec/vp8_decoder.go": {

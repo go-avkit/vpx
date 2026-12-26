@@ -412,14 +412,6 @@ type vp9InternalFrameLease struct {
 	primedUVLen int
 }
 
-func (f *vp9ReferenceFrame) store(src Image) {
-	f.storeWithRender(src, src.Width, src.Height)
-}
-
-func (f *vp9ReferenceFrame) storeWithRender(src Image, renderWidth, renderHeight int) {
-	f.storeWithRenderAndBitDepth(src, renderWidth, renderHeight, int(vp9dec.Bits8))
-}
-
 func (f *vp9ReferenceFrame) storeWithRenderAndBitDepth(src Image,
 	renderWidth, renderHeight, bitDepth int,
 ) {
