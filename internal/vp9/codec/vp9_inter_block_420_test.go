@@ -2,6 +2,7 @@ package codec
 
 import (
 	"bytes"
+	"math"
 	"math/rand"
 	"testing"
 
@@ -219,6 +220,77 @@ func TestVP9VisibleWindowLimits(t *testing.T) {
 	want := vp9Window420{dst: 8*64 + 8, src: 6*40 + 10, bw: 8, bh: 8, phaseX: 3, phaseY: 15}
 	if !ok || w != want {
 		t.Errorf("window %+v (%v), want %+v", w, ok, want)
+	}
+}
+
+// Each stride has its own bound of 1<<20, below which the 64-bit products cannot wrap. The buffers
+// are declared as long as an int allows, so no other condition can refuse the window in its place.
+func TestVP9VisibleWindowStrideBounds(t *testing.T) {
+	const limit = 1 << 20
+	for _, tc := range []struct {
+		name                 string
+		dstStride, srcStride int
+		ok                   bool
+	}{
+		{"both just below", limit - 1, limit - 1, true},
+		{"output at the bound", limit, limit - 1, false},
+		{"reference at the bound", limit - 1, limit, false},
+	} {
+		_, ok := vp9VisibleWindow(8, 8, 8, 8, 0, 0, tc.dstStride, math.MaxInt, tc.srcStride, math.MaxInt, 32, 32)
+		if ok != tc.ok {
+			t.Errorf("%s: %v, want %v", tc.name, ok, tc.ok)
+		}
+	}
+}
+
+// The block-level entry does use the whole-block path. The two paths give the same pixels for every
+// block of a bitstream, so this one is not from a bitstream: it starts below the visible frame, in
+// the padding of the output, and its vector brings it back inside. The loop over the planes skips
+// such a block; the whole-block path, which only needs both windows to be held, writes it.
+func TestReconstructInterBlockUsesPredictBlock420(t *testing.T) {
+	const w, h = 128, 96
+	b := newBlock420(rand.New(rand.NewSource(422)), w, h)
+	b.miRow, b.miCol = h/8, 4
+	b.mi.SbType, b.mi.Mode = b.bsize, common.NewMv
+	b.mi.RefFrame = [2]int8{vp9dec.LastFrame, vp9dec.NoRefFrame}
+	b.mi.Mv[0] = vp9dec.MV{Row: -48*8 + 5, Col: 11}
+	hdr := &vp9dec.UncompressedHeader{Width: w, Height: h}
+	start := b.output()
+	reset := func() {
+		copy(b.d.frameY, start[0])
+		copy(b.d.frameU, start[1])
+		copy(b.d.frameV, start[2])
+	}
+	reconstruct := func() [3][]byte {
+		t.Helper()
+		reset()
+		b.d.refFrames[0] = *b.ref
+		if !b.d.reconstructVP9InterPredictBlock(hdr, b.mi, b.miRow, b.miCol, b.bsize) || b.d.unsupportedReconstruct {
+			t.Fatal("the block was refused")
+		}
+		return b.output()
+	}
+
+	if !b.predict(t) {
+		t.Fatal("the whole-block path refused the block")
+	}
+	want := b.output()
+	for p, got := range reconstruct() {
+		if bytes.Equal(want[p], start[p]) {
+			t.Fatalf("plane %d: the whole-block path wrote nothing", p)
+		}
+		if !bytes.Equal(got, want[p]) {
+			t.Errorf("plane %d is not what the whole-block path writes: the entry did not use it", p)
+		}
+	}
+
+	// The control: unequal strides select the loop, which leaves the block alone. If this stops being
+	// true, the comparison above no longer tells the two paths apart.
+	b.ref.img.VStride--
+	for p, got := range reconstruct() {
+		if !bytes.Equal(got, start[p]) {
+			t.Errorf("plane %d: the loop over the planes wrote the block too", p)
+		}
 	}
 }
 
