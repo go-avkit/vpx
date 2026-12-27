@@ -421,20 +421,13 @@ func ReconstructKeyFrameIntraGrid(img *common.Image, rows int, cols int, modes [
 }
 
 func reconstructKeyFrameIntraGridRow(img *common.Image, row int, cols int, modes []MacroblockMode, tokens []MacroblockTokens, dequants *[common.MaxMBSegments]common.MacroblockDequant, scratch *IntraReconstructionScratch) error {
-	yRow := row * 16 * img.YStride
-	uRow := row * 8 * img.UStride
-	vRow := row * 8 * img.VStride
 	for col := range cols {
 		index := row*cols + col
 		mode := &modes[index]
 		if mode.SegmentID >= common.MaxMBSegments {
 			return ErrUnsupportedIntraReconstructionMode
 		}
-		refs := BuildIntraPredictorRefs(img, row, col, &scratch.Refs)
-		yOff := yRow + col*16
-		uOff := uRow + col*8
-		vOff := vRow + col*8
-		if !ReconstructIntraMacroblock(mode, &tokens[index], &(*dequants)[mode.SegmentID], refs, img.Y[yOff:], img.YStride, img.U[uOff:], img.UStride, img.V[vOff:], img.VStride, &scratch.Residual) {
+		if !reconstructIntraAt(img, row, col, mode, &tokens[index], &(*dequants)[mode.SegmentID], scratch) {
 			return ErrUnsupportedIntraReconstructionMode
 		}
 	}
@@ -488,8 +481,7 @@ func reconstructInterFrameGridRow(img *common.Image, last *common.Image, golden 
 		uOff := uRow + col*8
 		vOff := vRow + col*8
 		if mode.RefFrame == common.IntraFrame {
-			refs := BuildIntraPredictorRefs(img, row, col, &scratch.Refs)
-			if !ReconstructIntraMacroblock(mode, &rowTokens[col], &(*dequants)[mode.SegmentID], refs, img.Y[yOff:], img.YStride, img.U[uOff:], img.UStride, img.V[vOff:], img.VStride, &scratch.Residual) {
+			if !reconstructIntraAt(img, row, col, mode, &rowTokens[col], &(*dequants)[mode.SegmentID], scratch) {
 				return ErrUnsupportedInterReconstructionMode
 			}
 			continue

@@ -472,16 +472,14 @@ func (p *WavefrontPool) runRowsForWorker(workerID int, scratch *IntraReconstruct
 				vOff := vRow + col*8
 
 				if j.keyFrame {
-					refs := BuildIntraPredictorRefs(img, row, col, &scratch.Refs)
-					if !ReconstructIntraMacroblock(mode, tok, &(*dequants)[mode.SegmentID], refs, img.Y[yOff:], img.YStride, img.U[uOff:], img.UStride, img.V[vOff:], img.VStride, &scratch.Residual) {
+					if !reconstructIntraAt(img, row, col, mode, tok, &(*dequants)[mode.SegmentID], scratch) {
 						return ErrUnsupportedIntraReconstructionMode
 					}
 					continue
 				}
 
 				if mode.RefFrame == common.IntraFrame {
-					refs := BuildIntraPredictorRefs(img, row, col, &scratch.Refs)
-					if !ReconstructIntraMacroblock(mode, tok, &(*dequants)[mode.SegmentID], refs, img.Y[yOff:], img.YStride, img.U[uOff:], img.UStride, img.V[vOff:], img.VStride, &scratch.Residual) {
+					if !reconstructIntraAt(img, row, col, mode, tok, &(*dequants)[mode.SegmentID], scratch) {
 						return ErrUnsupportedInterReconstructionMode
 					}
 					continue
