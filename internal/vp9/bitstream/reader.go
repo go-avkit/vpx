@@ -12,7 +12,8 @@ package bitstream
 
 import (
 	"errors"
-	"math/bits"
+
+	"github.com/go-avkit/vpx/internal/boolnorm"
 )
 
 // Ported from libvpx v1.16.0:
@@ -127,9 +128,9 @@ func (r *Reader) Read(prob uint32) uint32 {
 	if ge {
 		bit = 1
 	}
-	shift := uint32(bits.LeadingZeros8(uint8(nr)))
-	r.rng = nr << shift
-	r.value = nv << shift
+	shift := boolnorm.Shift(nr)
+	r.rng = nr << (shift & 31)
+	r.value = nv << (shift & 63)
 	r.count = count - int32(shift)
 	return bit
 }
@@ -155,9 +156,9 @@ func (r *Reader) ReadBit() uint32 {
 		bit = 1
 	}
 
-	shift := uint32(bits.LeadingZeros8(uint8(nextRange))) & 7
-	r.rng = nextRange << shift
-	r.value = value << shift
+	shift := boolnorm.Shift(nextRange)
+	r.rng = nextRange << (shift & 31)
+	r.value = value << (shift & 63)
 	r.count = count - int32(shift)
 	return bit
 }
@@ -187,9 +188,9 @@ func (s *ReaderState) Read(prob uint32) uint32 {
 	if ge {
 		bit = 1
 	}
-	shift := uint32(bits.LeadingZeros8(uint8(nr)))
-	s.Range = nr << shift
-	s.Value = nv << shift
+	shift := boolnorm.Shift(nr)
+	s.Range = nr << (shift & 31)
+	s.Value = nv << (shift & 63)
 	s.Count = count - int32(shift)
 	return bit
 }
@@ -215,9 +216,9 @@ func (s *ReaderState) ReadBit() uint32 {
 		bit = 1
 	}
 
-	shift := uint32(bits.LeadingZeros8(uint8(nextRange))) & 7
-	s.Range = nextRange << shift
-	s.Value = value << shift
+	shift := boolnorm.Shift(nextRange)
+	s.Range = nextRange << (shift & 31)
+	s.Value = value << (shift & 63)
 	s.Count = count - int32(shift)
 	return bit
 }
@@ -266,36 +267,36 @@ func (r *Reader) ReadUnary3(p0, p1, p2 uint32) int {
 		s := 1 + (((rng - 1) * p0) >> 8)
 		bigsplit := uint64(s) << 56
 		if value < bigsplit {
-			sh := uint32(bits.LeadingZeros8(uint8(s)))
-			r.rng = s << sh
-			r.value = value << sh
+			sh := boolnorm.Shift(s)
+			r.rng = s << (sh & 31)
+			r.value = value << (sh & 63)
 			r.count = count - int32(sh)
 			r.pos = pos
 			return 0
 		}
 		nr := rng - s
 		nv := value - bigsplit
-		sh := uint32(bits.LeadingZeros8(uint8(nr)))
-		rng = nr << sh
-		value = nv << sh
+		sh := boolnorm.Shift(nr)
+		rng = nr << (sh & 31)
+		value = nv << (sh & 63)
 		count -= int32(sh)
 
 		// Bit 1
 		s = 1 + (((rng - 1) * p1) >> 8)
 		bigsplit = uint64(s) << 56
 		if value < bigsplit {
-			sh = uint32(bits.LeadingZeros8(uint8(s)))
-			r.rng = s << sh
-			r.value = value << sh
+			sh = boolnorm.Shift(s)
+			r.rng = s << (sh & 31)
+			r.value = value << (sh & 63)
 			r.count = count - int32(sh)
 			r.pos = pos
 			return 1
 		}
 		nr = rng - s
 		nv = value - bigsplit
-		sh = uint32(bits.LeadingZeros8(uint8(nr)))
-		rng = nr << sh
-		value = nv << sh
+		sh = boolnorm.Shift(nr)
+		rng = nr << (sh & 31)
+		value = nv << (sh & 63)
 		count -= int32(sh)
 
 		// Bit 2
@@ -314,9 +315,9 @@ func (r *Reader) ReadUnary3(p0, p1, p2 uint32) int {
 		if ge {
 			out = 3
 		}
-		sh = uint32(bits.LeadingZeros8(uint8(nr)))
-		r.rng = nr << sh
-		r.value = nv << sh
+		sh = boolnorm.Shift(nr)
+		r.rng = nr << (sh & 31)
+		r.value = nv << (sh & 63)
 		r.count = count - int32(sh)
 		r.pos = pos
 		return out
@@ -369,9 +370,9 @@ func (r *Reader) ReadTree(tree []int8, probs []uint8) int {
 			if ge {
 				bit = 1
 			}
-			shift := uint32(bits.LeadingZeros8(uint8(nr)))
-			value = nv << shift
-			rng = nr << shift
+			shift := boolnorm.Shift(nr)
+			value = nv << (shift & 63)
+			rng = nr << (shift & 31)
 			count -= int32(shift)
 			next := tree[int(i)+bit]
 			if next <= 0 {

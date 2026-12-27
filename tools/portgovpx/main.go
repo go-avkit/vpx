@@ -434,6 +434,12 @@ var Patches = map[string][]Patch{
 		{"\treturn stride*(rows-1) + visibleWidth\n}\n",
 			"\tif stride > 0 && rows-1 > (math.MaxInt-visibleWidth)/stride {\n\t\treturn math.MaxInt\n\t}\n\treturn stride*(rows-1) + visibleWidth\n}\n"},
 	},
+	// vp8ReadBoolFast updates value itself instead of a copy: with boolnorm.Shift the copy put the
+	// function one over the inlining budget.
+	"internal/vp8/boolcoder/decoder.go": {
+		{"\t\tnr = rng - s\n\t}\n\tnv := value\n\tif ge {\n\t\tnv = value - bigsplit\n\t}\n\tsh := uint32(bits.LeadingZeros8(uint8(nr)))\n\treturn ge, nv << sh,",
+			"\t\tnr = rng - s\n\t}\n\tif ge {\n\t\tvalue -= bigsplit\n\t}\n\tsh := uint32(bits.LeadingZeros8(uint8(nr)))\n\treturn ge, value << sh,"},
+	},
 	// The generic inverse transform's scratch is sized to the block instead of always clearing 4 KiB.
 	"internal/vp9/dsp/transform_simd.go": {
 		{"\treturn inverseTransformGenericGo(input, dst, stride, n, rows, tx)\n}\n\nfunc inverseTransformGenericGo(input []int16, dst []byte, stride, n, rows, tx int) bool {\n\tvar tmp [1024]int32\n",
@@ -760,6 +766,11 @@ func Write(src, dst string, res *Result, from, to, header string) error {
 		out, err = ApplyPatches(out, f, Patches)
 		if err != nil {
 			return err
+		}
+		if NormFiles[f] {
+			if out, err = UseBoolnorm(out, f); err != nil {
+				return err
+			}
 		}
 		target := filepath.Join(dst, filepath.FromSlash(f))
 		if err := os.MkdirAll(filepath.Dir(target), 0o755); err != nil {

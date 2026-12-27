@@ -12,8 +12,8 @@ package codec
 
 import (
 	"encoding/binary"
-	"math/bits"
 
+	"github.com/go-avkit/vpx/internal/boolnorm"
 	"github.com/go-avkit/vpx/internal/pixel"
 	"github.com/go-avkit/vpx/internal/vp9/bitstream"
 	"github.com/go-avkit/vpx/internal/vp9/common"
@@ -2010,15 +2010,15 @@ func consumeVP9FirstEOB(rs *bitstream.ReaderState, prob uint32) int {
 	if rs.Value >= bigsplit {
 		rng := rs.Range - split
 		val := rs.Value - bigsplit
-		shift := uint32(bits.LeadingZeros8(uint8(rng))) & 7
-		rs.Range = rng << shift
-		rs.Value = val << shift
+		shift := boolnorm.Shift(rng)
+		rs.Range = rng << (shift & 31)
+		rs.Value = val << (shift & 63)
 		rs.Count -= int32(shift)
 		return 1
 	}
-	shift := uint32(bits.LeadingZeros8(uint8(split))) & 7
-	rs.Range = split << shift
-	rs.Value <<= shift
+	shift := boolnorm.Shift(split)
+	rs.Range = split << (shift & 31)
+	rs.Value <<= shift & 63
 	rs.Count -= int32(shift)
 	return 0
 }
@@ -2074,9 +2074,9 @@ func (d *VP9Decoder) readVP9InterResiduePlane(
 						split := (rng*prob + (256 - prob)) >> 8
 						bigsplit := uint64(split) << 56
 						if value < bigsplit {
-							sh := uint32(bits.LeadingZeros8(uint8(split)))
-							rng = split << sh
-							value <<= sh
+							sh := boolnorm.Shift(split)
+							rng = split << (sh & 31)
+							value <<= sh & 63
 							count -= int32(sh)
 							aCtx[cc] = 0
 							lv = 0
@@ -2084,9 +2084,9 @@ func (d *VP9Decoder) readVP9InterResiduePlane(
 						}
 						nr := rng - split
 						nv := value - bigsplit
-						sh := uint32(bits.LeadingZeros8(uint8(nr)))
-						value = nv << sh
-						rng = nr << sh
+						sh := boolnorm.Shift(nr)
+						value = nv << (sh & 63)
+						rng = nr << (sh & 31)
 						count -= int32(sh)
 						if !ctxInit {
 							planeCtx.TxSize = common.Tx4x4
@@ -2237,9 +2237,9 @@ func (d *VP9Decoder) readVP9InterResiduePlane(
 						split := (rng*prob + (256 - prob)) >> 8
 						bigsplit := uint64(split) << 56
 						if value < bigsplit {
-							sh := uint32(bits.LeadingZeros8(uint8(split)))
-							rng = split << sh
-							value <<= sh
+							sh := boolnorm.Shift(split)
+							rng = split << (sh & 31)
+							value <<= sh & 63
 							count -= int32(sh)
 							aCtx[cc] = 0
 							aCtx[cc+1] = 0
@@ -2248,9 +2248,9 @@ func (d *VP9Decoder) readVP9InterResiduePlane(
 						}
 						nr := rng - split
 						nv := value - bigsplit
-						sh := uint32(bits.LeadingZeros8(uint8(nr)))
-						value = nv << sh
-						rng = nr << sh
+						sh := boolnorm.Shift(nr)
+						value = nv << (sh & 63)
+						rng = nr << (sh & 31)
 						count -= int32(sh)
 						if !ctxInit {
 							planeCtx.TxSize = common.Tx8x8
@@ -2404,9 +2404,9 @@ func (d *VP9Decoder) readVP9InterResiduePlane(
 						split := (rng*prob + (256 - prob)) >> 8
 						bigsplit := uint64(split) << 56
 						if value < bigsplit {
-							sh := uint32(bits.LeadingZeros8(uint8(split)))
-							rng = split << sh
-							value <<= sh
+							sh := boolnorm.Shift(split)
+							rng = split << (sh & 31)
+							value <<= sh & 63
 							count -= int32(sh)
 							aCtx[cc] = 0
 							aCtx[cc+1] = 0
@@ -2417,9 +2417,9 @@ func (d *VP9Decoder) readVP9InterResiduePlane(
 						}
 						nr := rng - split
 						nv := value - bigsplit
-						sh := uint32(bits.LeadingZeros8(uint8(nr)))
-						value = nv << sh
-						rng = nr << sh
+						sh := boolnorm.Shift(nr)
+						value = nv << (sh & 63)
+						rng = nr << (sh & 31)
 						count -= int32(sh)
 						if !ctxInit {
 							planeCtx.TxSize = common.Tx16x16

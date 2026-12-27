@@ -13,8 +13,8 @@ package boolcoder
 import (
 	"encoding/binary"
 	"errors"
-	"math/bits"
 
+	"github.com/go-avkit/vpx/internal/boolnorm"
 	"github.com/go-avkit/vpx/internal/vp8/tables"
 )
 
@@ -103,9 +103,9 @@ func (d *Decoder) ReadBool(prob uint8) uint8 {
 		bit = 1
 	}
 
-	shift := uint32(bits.LeadingZeros8(uint8(rng)))
-	d.rng = rng << shift
-	d.value = value << shift
+	shift := boolnorm.Shift(rng)
+	d.rng = rng << (shift & 31)
+	d.value = value << (shift & 63)
 	d.count = count - int(shift)
 	return bit
 }
@@ -568,8 +568,8 @@ func vp8ReadBoolNoFill(prob uint8, value uint64, rng uint32, count int) (uint8, 
 	s := 1 + (((rng - 1) * uint32(prob)) >> 8)
 	m := ^uint32(int32(uint32(value>>56)-s) >> 31)
 	nr := s ^ (((rng - s) ^ s) & m)
-	sh := uint32(bits.LeadingZeros8(uint8(nr)))
-	return uint8(m & 1), (value - uint64(s&m)<<56) << sh, nr << sh, count - int(sh)
+	sh := boolnorm.Shift(nr)
+	return uint8(m & 1), (value - uint64(s&m)<<56) << (sh & 63), nr << (sh & 31), count - int(sh)
 }
 
 func vp8ReadSignedCoeffNoFill(coeff int, value uint64, rng uint32, count int) (int16, uint64, uint32, int) {
@@ -599,12 +599,11 @@ func vp8ReadBoolFast(prob uint8, value uint64, rng uint32, count int) (bool, uin
 	if ge {
 		nr = rng - s
 	}
-	nv := value
 	if ge {
-		nv = value - bigsplit
+		value -= bigsplit
 	}
-	sh := uint32(bits.LeadingZeros8(uint8(nr)))
-	return ge, nv << sh, nr << sh, count - int(sh)
+	sh := boolnorm.Shift(nr)
+	return ge, value << (sh & 63), nr << (sh & 31), count - int(sh)
 }
 
 //go:noinline
@@ -825,9 +824,9 @@ func (d *Decoder) ReadVP8MacroblockCoeffs(
 			split := (rng*prob + (256 - prob)) >> 8
 			bigsplit := uint64(split) << (valueSize - 8)
 			if value < bigsplit {
-				shift := uint32(bits.LeadingZeros8(uint8(split)))
-				rng = split << shift
-				value <<= shift
+				shift := boolnorm.Shift(split)
+				rng = split << (shift & 31)
+				value <<= shift & 63
 				count -= int(shift)
 				aY[col] = 0
 				lv = 0
@@ -837,9 +836,9 @@ func (d *Decoder) ReadVP8MacroblockCoeffs(
 			}
 			nr := rng - split
 			nv := value - bigsplit
-			shift := uint32(bits.LeadingZeros8(uint8(nr)))
-			rng = nr << shift
-			value = nv << shift
+			shift := boolnorm.Shift(nr)
+			rng = nr << (shift & 31)
+			value = nv << (shift & 63)
 			count -= int(shift)
 			var nz int
 			nz, value, rng, count, pos = decodeVP8NonZeroBlockFast(buf, pos, value, rng, count, btY, p, skipDC, &qcoeff[b])
@@ -884,9 +883,9 @@ func (d *Decoder) ReadVP8MacroblockCoeffs(
 			split := (rng*prob + (256 - prob)) >> 8
 			bigsplit := uint64(split) << (valueSize - 8)
 			if value < bigsplit {
-				shift := uint32(bits.LeadingZeros8(uint8(split)))
-				rng = split << shift
-				value <<= shift
+				shift := boolnorm.Shift(split)
+				rng = split << (shift & 31)
+				value <<= shift & 63
 				count -= int(shift)
 				aU[col] = 0
 				lv = 0
@@ -895,9 +894,9 @@ func (d *Decoder) ReadVP8MacroblockCoeffs(
 			}
 			nr := rng - split
 			nv := value - bigsplit
-			shift := uint32(bits.LeadingZeros8(uint8(nr)))
-			rng = nr << shift
-			value = nv << shift
+			shift := boolnorm.Shift(nr)
+			rng = nr << (shift & 31)
+			value = nv << (shift & 63)
 			count -= int(shift)
 			var nz int
 			nz, value, rng, count, pos = decodeVP8NonZeroBlockFast(buf, pos, value, rng, count, btUV, p, 0, &qcoeff[b])
@@ -940,9 +939,9 @@ func (d *Decoder) ReadVP8MacroblockCoeffs(
 			split := (rng*prob + (256 - prob)) >> 8
 			bigsplit := uint64(split) << (valueSize - 8)
 			if value < bigsplit {
-				shift := uint32(bits.LeadingZeros8(uint8(split)))
-				rng = split << shift
-				value <<= shift
+				shift := boolnorm.Shift(split)
+				rng = split << (shift & 31)
+				value <<= shift & 63
 				count -= int(shift)
 				aV[col] = 0
 				lv = 0
@@ -951,9 +950,9 @@ func (d *Decoder) ReadVP8MacroblockCoeffs(
 			}
 			nr := rng - split
 			nv := value - bigsplit
-			shift := uint32(bits.LeadingZeros8(uint8(nr)))
-			rng = nr << shift
-			value = nv << shift
+			shift := boolnorm.Shift(nr)
+			rng = nr << (shift & 31)
+			value = nv << (shift & 63)
 			count -= int(shift)
 			var nz int
 			nz, value, rng, count, pos = decodeVP8NonZeroBlockFast(buf, pos, value, rng, count, btUV, p, 0, &qcoeff[b])
@@ -1020,9 +1019,9 @@ func (d *Decoder) readVP8MacroblockCoeffsSlow(
 			bit = 1
 		}
 
-		shift := uint32(bits.LeadingZeros8(uint8(nextRange))) & 7
-		rng = nextRange << shift
-		value <<= shift
+		shift := boolnorm.Shift(nextRange)
+		rng = nextRange << (shift & 31)
+		value <<= shift & 63
 		count -= int(shift)
 		return bit
 	}
