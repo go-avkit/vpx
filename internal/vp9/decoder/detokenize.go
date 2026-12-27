@@ -123,8 +123,7 @@ func readCoeffBits(r *bitstream.ReaderState, probs []uint8, n int,
 // (vpx_dsp/bitreader.h) after the refill check. Using arithmetic masking avoids
 // the multi-assignment `if` that causes Go's arm64 backend to emit a
 // conditional branch (and suffer ~14-cycle mispredicts on 50/50 coefficient
-// bits), while LeadingZeros8 keeps the AST cost well below Go's 80-node
-// inliner budget so every call site inlines unconditionally.
+// bits). It is over Go's 80-node inliner budget, so it is a call.
 func vpxReadNoFill(prob uint32,
 	value uint64, rng uint32, count int32,
 ) (uint32, uint64, uint32, int32) {
