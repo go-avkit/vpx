@@ -13,6 +13,7 @@ package decoder
 import (
 	"github.com/go-avkit/vpx/internal/vp8/common"
 	"github.com/go-avkit/vpx/internal/vp8/dsp"
+	"github.com/go-videodsp/kernels/mc"
 )
 
 // InterFrameRefState caches per-reference-frame plane addresses,
@@ -67,6 +68,10 @@ type InterFrameRefState struct {
 
 	useBilinear bool
 	fullPixel   bool
+
+	// oneCall is true where mc.VP8SixTapMB predicts the macroblock from planes.
+	oneCall bool
+	planes  mc.VP8Planes
 }
 
 func newFrameInterRefState(ref *common.Image, cfg InterPredictionConfig) InterFrameRefState {
@@ -116,6 +121,9 @@ func newFrameInterRefState(ref *common.Image, cfg InterPredictionConfig) InterFr
 
 		useBilinear: cfg.UseBilinear,
 		fullPixel:   cfg.FullPixel,
+
+		oneCall: mcKernels && !cfg.UseBilinear && ref.UStride == ref.VStride && uOrigin == vOrigin,
+		planes:  mc.VP8Planes{Y: yPlane, U: uPlane, V: vPlane, YStride: ref.YStride, UVStride: ref.UStride},
 	}
 }
 
@@ -247,6 +255,17 @@ func reconstructWholeMVInterMacroblockFast(state *InterFrameRefState, mode *Macr
 	}
 	if uvRow2 < state.uvMinRow || uvCol2 < state.uvMinCol || uvRow2 > uvMaxRow || uvCol2 > uvMaxCol {
 		return false
+	}
+
+	if state.oneCall && uStride == vStride {
+		dst := mc.VP8Planes{Y: y, U: u, V: v, YStride: yStride, UVStride: uStride}
+		mc.VP8SixTapMB(&dst, 0, 0, &state.planes,
+			state.yOrigin+yRow*state.yStride+yCol, state.uOrigin+uvRow*state.uStride+uvCol,
+			yXOffset, yYOffset, uvXOffset, uvYOffset)
+		if !mode.MBSkipCoeff {
+			dequantIDCTAddMacroblock(tokens, dequant, false, y, yStride, u, uStride, v, vStride)
+		}
+		return true
 	}
 	uOff := state.uOrigin + uvRow2*state.uStride + uvCol2
 	vOff := state.vOrigin + uvRow2*state.vStride + uvCol2

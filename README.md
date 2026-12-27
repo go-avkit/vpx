@@ -44,8 +44,9 @@ Since v0.3.0 the amd64 hot loops come from
 `cpu.HasAVX2`, the previous code as the fallback): the VP9 loop filters (whole row loops in one call,
 falling back to the per-edge loop when the kernel declines) and 8-tap convolutions, and
 since v0.5.0 the VP8 loop filters (the normal filter by macroblock rows in one call since v0.5.28)
-and six-tap/bilinear predictors. On a Ryzen 9 7950X, one core, crowd_run 1080p, v0.5.0 decoded VP8
-in 3437 µs per frame against 4942 for v0.4.0 (1.44x); later gains are in the table of
+and six-tap/bilinear predictors (a six-tap macroblock with one motion vector in one call since
+v0.5.29). On a Ryzen 9 7950X, one core, crowd_run 1080p, v0.5.0 decoded VP8 in 3437 µs per frame
+against 4942 for v0.4.0 (1.44x); later gains are in the table of
 [docs/perf/speed-log.md](docs/perf/speed-log.md).
 
 ## Tests
