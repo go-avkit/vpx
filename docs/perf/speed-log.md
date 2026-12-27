@@ -23,6 +23,7 @@ crowd_run 1080p 300-frame clips, median µs per frame.
 | VP9 skip-context reset clears each above/left window (1, 2, 4, 8 or 16 bytes) with one store instead of a byte loop | wall time: not measurable (2.6 s runs, copy differences -7 to -45 ms, A/A floor 33 ms); cycles:u -0.56 % (median of the copies, 8.684 G to 8.635 G per run), all 5 copies below all 5 base copies (8.631-8.661 G against 8.682-8.766 G); instructions:u -0.24 % (22.931 G to 22.876 G). One decode of the 300-frame clip per run, 30 shuffled rounds, 5 binary copies each, one pinned core of an EPYC 7702 VM (not `fractal`), built without `GOEXPERIMENT=simd`, load 6.1 to 6.6, base v0.5.23 | not run | not affected |
 | VP9 loop-filter row walk in assembly (`go-videodsp/kernels` v0.39.2, kernels#76: the loop over the edges of a row, not only the edges, runs in the kernel) | wall time: not measurable (2.6 s runs, copy differences -20 to -107 ms, A/A floor 48 ms: one copy of five is under the floor); cycles:u -2.7 % (median of the copies, 8.663 G to 8.425 G per run), all 5 copies below all 5 base copies (8.421-8.549 G against 8.622-8.753 G); instructions:u -3.1 % (22.931 G to 22.210 G). One decode of the 300-frame clip per run, 30 shuffled rounds, 5 binary copies each, one pinned core of an EPYC 7702 VM (not `fractal`), built without `GOEXPERIMENT=simd`, load 7.2 to 2.3, base v0.5.23. Measured on kernels commit d3b980a; v0.39.2 has the same assembly and differs in the Go code of the per-edge entries | not run | not affected |
 | VP9 single-reference 4:2:0 inter blocks predicted by one call for the three planes, with one window computed and proved for U and V together | 1.052x wall (median of the copies, 2.697 s to 2.564 s per run; all 5 copies faster, by 115 to 152 ms, A/A floor 76 ms); cycles:u -5.1 % (8.661 G to 8.222 G), all 5 copies below all 5 base copies (8.206-8.245 G against 8.584-8.707 G); instructions:u -5.0 % (22.876 G to 21.735 G). One decode of the 300-frame clip per run, 30 shuffled rounds, 5 binary copies each, one pinned core of an EPYC 7702 VM (not `fractal`), built without `GOEXPERIMENT=simd`, load 3.5 to 2.6, base v0.5.24. Second measurement: the first, on another VM and against v0.5.23, was not accepted (one copy of five 7.5 % slower, A/A floor 335 ms; instructions -5.0 %) | not run | not affected |
+| VP8 normal loop filter by macroblock row (`go-videodsp/kernels` v0.40.0, kernels#78, `lf.VP8FilterRow`: one call and one bounds proof per plane for up to 128 macroblocks, instead of one per edge) | not affected | not affected | 1.132x wall (median of the copies, 2.983 s to 2.634 s per run; all 5 copies faster, by 338 to 361 ms, A/A floor 128 ms); cycles:u -11.8 % (9.308 G to 8.210 G), all 5 copies below all 5 base copies (8.201-8.214 G against 9.301-9.351 G); instructions:u -13.9 % (25.530 G to 21.978 G). One decode of the 300-frame clip per run, 30 shuffled rounds, 5 binary copies each, one pinned core of an EPYC 7702 VM (not `fractal`), built without `GOEXPERIMENT=simd`, load 6.5 to 4.1, base v0.5.27 |
 
 libvpx single core, same clips (M0 protocol): 2623, 2610, 2427.
 
@@ -87,6 +88,15 @@ not compared.
   mode is NEARMV and does not search for ZEROMV, as `dec_find_mv_refs` and
   `read_inter_block_mode_info` do (libvpx v1.17.0). Not kept: the gap that is left is in the code
   the Go compiler makes, not in the number of candidates visited.
+- VP8 candidate motion vectors held as 32-bit words, like the `as_int` of libvpx's `int_mv`:
+  `FindNearMotionVectors` writes a vector as two int16 halves and copies it as one word a few
+  instructions later, a load no single store can forward, and the two lines concerned hold 2.4 % of
+  the cycles of the crowd VP8 clip in a profile (Ryzen 9 7950X). Against v0.5.27 on an EPYC 7702
+  (go1.27.5, one core, load 5.3 to 3.5, five copies of each binary, 30 interleaved rounds), whole
+  runs: 25.502 G against 25.530 G user instructions, 9.412 G against 9.444 G user cycles (medians of
+  the copies, -0.3 %), and a time difference that is not measurable (floor 76 ms on 2.90 s). One of
+  the five copies took more cycles than two of the base copies, and the rule set before the run was
+  that all of them take fewer. Not kept.
 
 ## Not done
 

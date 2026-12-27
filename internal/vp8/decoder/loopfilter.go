@@ -50,6 +50,9 @@ func applySimpleLoopFilterGridUnchecked(img *common.Image, rows int, cols int, m
 }
 
 func applyNormalLoopFilterRow(img *common.Image, row int, cols int, modes []MacroblockMode, frameType common.FrameType, lfi *common.LoopFilterInfo) error {
+	if lfRowUsable(img) {
+		return filterNormalRow(img, row, cols, modes, frameType, lfi, true)
+	}
 	yRow := row * 16 * img.YStride
 	uRow := row * 8 * img.UStride
 	vRow := row * 8 * img.VStride
@@ -73,6 +76,10 @@ func applyNormalLoopFilterRow(img *common.Image, row int, cols int, modes []Macr
 }
 
 func applyNormalLoopFilterRowUnchecked(img *common.Image, row int, cols int, modes []MacroblockMode, frameType common.FrameType, lfi *common.LoopFilterInfo) {
+	if lfRowUsable(img) {
+		filterNormalRow(img, row, cols, modes, frameType, lfi, false)
+		return
+	}
 	yRow := row * 16 * img.YStride
 	uRow := row * 8 * img.UStride
 	vRow := row * 8 * img.VStride
