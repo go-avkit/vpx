@@ -440,6 +440,11 @@ var Patches = map[string][]Patch{
 		{"\t\tnr = rng - s\n\t}\n\tnv := value\n\tif ge {\n\t\tnv = value - bigsplit\n\t}\n\tsh := uint32(bits.LeadingZeros8(uint8(nr)))\n\treturn ge, nv << sh,",
 			"\t\tnr = rng - s\n\t}\n\tif ge {\n\t\tvalue -= bigsplit\n\t}\n\tsh := uint32(bits.LeadingZeros8(uint8(nr)))\n\treturn ge, value << sh,"},
 	},
+	// vpxReadNoFill costs more than the inliner's budget, in govpx v0.5.3 too: its comment said otherwise.
+	"internal/vp9/decoder/detokenize.go": {
+		{"// bits), while LeadingZeros8 keeps the AST cost well below Go's 80-node\n// inliner budget so every call site inlines unconditionally.\n",
+			"// bits). It is over Go's 80-node inliner budget, so it is a call.\n"},
+	},
 	// The generic inverse transform's scratch is sized to the block instead of always clearing 4 KiB.
 	"internal/vp9/dsp/transform_simd.go": {
 		{"\treturn inverseTransformGenericGo(input, dst, stride, n, rows, tx)\n}\n\nfunc inverseTransformGenericGo(input []int16, dst []byte, stride, n, rows, tx int) bool {\n\tvar tmp [1024]int32\n",

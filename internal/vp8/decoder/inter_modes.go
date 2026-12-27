@@ -12,7 +12,7 @@ import (
 // interModeReader reads the modes and motion vectors of an inter frame. It gives
 // what decodeInterMacroblockAt gives, but works out a macroblock's candidate
 // vectors only once its first mode bit says they are needed, as libvpx's
-// read_mb_modes does (vp8/decoder/decodemv.c).
+// read_mb_modes_mv does (vp8/decoder/decodemv.c).
 //
 // It leaves two arrays of a MacroblockMode as they were, where
 // decodeInterMacroblockAt clears them: BModes of an inter macroblock and BlockMV
