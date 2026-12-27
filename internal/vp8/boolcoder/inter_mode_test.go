@@ -25,6 +25,7 @@ func slowInterModeTail(d *Decoder, p1, p2, p3 uint8) uint8 {
 // between the calls. seen counts the values that the calls gave.
 func checkInterMode(t *testing.T, data, ops []byte, seen *[2][16]int) {
 	t.Helper()
+	defer failOnPanic(t)
 	var got, want Decoder
 	if err := got.Init(data); err != nil {
 		return
@@ -118,6 +119,80 @@ func TestInterHeaderValues(t *testing.T) {
 	}
 	if got := d.ReadVP8InterHeader(true, 1, 1, 1, 1, 1); got != InterHeaderSkip|InterHeaderMode|3 {
 		t.Errorf("one bits: %d", got)
+	}
+}
+
+// failOnPanic, deferred, turns a read past the buffer into a test failure.
+func failOnPanic(t *testing.T) {
+	t.Helper()
+	if r := recover(); r != nil {
+		t.Errorf("panic: %v", r)
+	}
+}
+
+// TestInterModeRefill calls the two reads with every number of bits left in the
+// register, far from the end of the buffer and on both sides of the last
+// position from which eight bytes can be loaded. Away from the end a call loads
+// bytes when the register is below its limit, and only then.
+func TestInterModeRefill(t *testing.T) {
+	rng := rand.New(rand.NewPCG(27, 12))
+	calls := []struct {
+		name  string
+		limit int
+		fast  func(d *Decoder, p [5]uint8) uint8
+		slow  func(d *Decoder, p [5]uint8) uint8
+	}{
+		{"header", 32,
+			func(d *Decoder, p [5]uint8) uint8 {
+				return d.ReadVP8InterHeader(true, p[0], p[1], p[2], p[3], p[4])
+			},
+			func(d *Decoder, p [5]uint8) uint8 {
+				return d.readVP8InterHeaderSlow(true, p[0], p[1], p[2], p[3], p[4])
+			}},
+		{"tail", 24,
+			func(d *Decoder, p [5]uint8) uint8 { return d.ReadVP8InterModeTail(p[0], p[1], p[2]) },
+			func(d *Decoder, p [5]uint8) uint8 { return slowInterModeTail(d, p[0], p[1], p[2]) }},
+	}
+	for _, call := range calls {
+		for _, left := range []int{40, 9, 8, 7, 1, 0} {
+			for round := range 64 * 300 {
+				// Any register is one that reads can leave when its range is
+				// 128 to 255, its first byte is below the range, and it holds
+				// count+8 bits with zeros after them.
+				count := round%64 - 7
+				data := make([]byte, left)
+				for i := range data {
+					data[i] = byte(rng.Uint32())
+				}
+				got := Decoder{buf: data, count: count, rng: 128 + rng.Uint32N(128)}
+				got.value = uint64(rng.Uint32N(got.rng))<<56 | rng.Uint64()>>8
+				got.value &= ^uint64(0) << (56 - count)
+				var p [5]uint8
+				for i := range p {
+					p[i] = uint8(rng.Uint32())
+				}
+				pos, want := got.pos, got
+				func() {
+					defer failOnPanic(t)
+					if g, w := call.fast(&got, p), call.slow(&want, p); g != w {
+						t.Errorf("%s, %d bits in the register, %d bytes left: %d, want %d", call.name, count, left, g, w)
+					}
+				}()
+				if loaded := got.pos != pos; left >= 8 && loaded != (count < call.limit) {
+					t.Errorf("%s, %d bits in the register, %d bytes left: loaded is %v", call.name, count, left, loaded)
+				}
+				for i := range 8*left + 80 {
+					if g, w := got.ReadBool(128), want.ReadBool(128); g != w || (got.Err() == nil) != (want.Err() == nil) {
+						t.Errorf("%s, %d bits in the register, %d bytes left, bit %d after: %d, Err %v, want %d, Err %v",
+							call.name, count, left, i, g, got.Err(), w, want.Err())
+						break
+					}
+				}
+				if t.Failed() {
+					return
+				}
+			}
+		}
 	}
 }
 
