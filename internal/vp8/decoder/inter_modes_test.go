@@ -89,6 +89,7 @@ func interModeCase(rng *rand.Rand) (seg *SegmentationHeader, header ModeHeader, 
 // the last one left, with DecodeInterModeGrid and with eagerInterModes, and
 // wants the same modes, the same Err and the same bits after them.
 func TestInterModesAreTheEagerOnes(t *testing.T) {
+	defer failOnPanic(t, "reading random frames")
 	rng := rand.New(rand.NewPCG(8, 28))
 	var modesSeen [32]int
 	var truncated, whole, sameThird, swapped int
@@ -189,6 +190,52 @@ func candidateCases(modes []MacroblockMode, rows, cols int, signBias [common.Max
 		}
 	}
 	return sameThird, swapped
+}
+
+// failOnPanic, deferred, makes a panic a failure of the test, which can then say
+// what was being read.
+func failOnPanic(t *testing.T, what string) {
+	if r := recover(); r != nil {
+		t.Errorf("%s: panic: %v", what, r)
+	}
+}
+
+// TestInterModeSegment wants a macroblock's segment to go back to 0 when
+// segmentation is off, to stay when it is on without a new map, and to be read
+// when there is one.
+func TestInterModeSegment(t *testing.T) {
+	const old = 2
+	for _, c := range []struct {
+		name string
+		seg  *SegmentationHeader
+		want uint8
+	}{
+		{"no header", nil, 0},
+		{"off", &SegmentationHeader{UpdateMap: true}, 0},
+		{"on, same map", &SegmentationHeader{Enabled: true}, old},
+		{"on, new map", &SegmentationHeader{Enabled: true, UpdateMap: true, TreeProbs: [3]uint8{128, 128, 128}}, 3},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			defer failOnPanic(t, "reading the modes")
+			// All ones: each bit of the segment's tree is 1, which is segment 3.
+			data := make([]byte, 64)
+			for i := range data {
+				data[i] = 0xff
+			}
+			var br boolcoder.Decoder
+			if err := br.Init(data); err != nil {
+				t.Fatal(err)
+			}
+			var probs ModeProbs
+			ResetModeProbs(&probs)
+			header := ModeHeader{ProbIntra: 128, ProbLast: 128, ProbGolden: 128}
+			modes := []MacroblockMode{{SegmentID: old}}
+			decodeInterModes(&br, 1, 1, c.seg, header, &probs, [common.MaxRefFrames]bool{}, modes)
+			if got := modes[0].SegmentID; got != c.want {
+				t.Errorf("segment %d, want %d", got, c.want)
+			}
+		})
+	}
 }
 
 // TestInterModeLimits reads NEWMV macroblocks at the corners of the largest
