@@ -94,7 +94,7 @@ libvpx's shares are by the same rules (`vp9_read_mode_info`, `decode_block`, `se
 So entropy decoding is 0.6 ms of the 2.7 ms VP9 gap and 0.17 ms of the 1.2 ms VP8 gap; the rest is
 pixel work. Both bool readers were already wide: `vp9/bitstream.Reader` and `vp8/boolcoder.Decoder`
 keep a 64-bit window, refill up to eight bytes with one big-endian load, take the renormalisation
-shift from `bits.LeadingZeros8` (since v0.5.34 from `internal/boolnorm`: a table on amd64 below
+shift from `bits.LeadingZeros8` (VP8 since v0.5.34 from `internal/boolnorm`: a table on amd64 below
 `GOAMD64=v3`, where that call compiles to `BSR`), and the coefficient loops run on a register-local copy
 (`ReaderState`, `vp8ReadBoolNoFill`). `Read` and `ReadBit` have no bounds check
 (`-d=ssa/check_bce`) and cost 160 to 200 against the inliner's budget of 80

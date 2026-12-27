@@ -11,7 +11,8 @@
 package decoder
 
 import (
-	"github.com/go-avkit/vpx/internal/boolnorm"
+	"math/bits"
+
 	"github.com/go-avkit/vpx/internal/vp9/bitstream"
 	"github.com/go-avkit/vpx/internal/vp9/common"
 	"github.com/go-avkit/vpx/internal/vp9/tables"
@@ -141,8 +142,8 @@ func vpxReadNoFill(prob uint32,
 	if ge {
 		bit = 1
 	}
-	sh := boolnorm.Shift(nr)
-	return bit, nv << (sh & 63), nr << (sh & 31), count - int32(sh)
+	sh := uint32(bits.LeadingZeros8(uint8(nr)))
+	return bit, nv << sh, nr << sh, count - int32(sh)
 }
 
 // vpxReadBoolNoFill lowers to MADD + LSR + CMP + CSEL on arm64 (0 branches,
@@ -162,8 +163,8 @@ func vpxReadBoolNoFill(prob uint32,
 	if ge {
 		nv = value - bigsplit
 	}
-	sh := boolnorm.Shift(nr)
-	return ge, nv << (sh & 63), nr << (sh & 31), count - int32(sh)
+	sh := uint32(bits.LeadingZeros8(uint8(nr)))
+	return ge, nv << sh, nr << sh, count - int32(sh)
 }
 
 // vpxReadBitBoolNoFill is branchless vpxReadBoolNoFill at prob=128 — one

@@ -1,4 +1,4 @@
-// Package boolnorm gives the shift that renormalises the range of the VP8 and VP9 boolean decoders.
+// Package boolnorm gives the shift that renormalises the range of the VP8 boolean decoder.
 //
 // After each decoded bit the range is shifted left until its top bit is set again. The shift is
 // the number of leading zeros of the range seen as a byte. libvpx reads it from a 256-byte table

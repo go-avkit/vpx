@@ -8,12 +8,10 @@ import (
 )
 
 // NormFiles are the files whose boolean decoder takes its renormalisation shift from
-// internal/boolnorm, where govpx writes bits.LeadingZeros8.
+// internal/boolnorm, where govpx writes bits.LeadingZeros8. The VP9 readers are not among them: the
+// same change there had no gain that could be measured (docs/perf/speed-log.md, v0.5.34).
 var NormFiles = map[string]bool{
-	"internal/vp8/boolcoder/decoder.go":       true,
-	"internal/vp9/bitstream/reader.go":        true,
-	"internal/vp9/codec/vp9_decoder_modes.go": true,
-	"internal/vp9/decoder/detokenize.go":      true,
+	"internal/vp8/boolcoder/decoder.go": true,
 }
 
 const (
@@ -29,8 +27,8 @@ var normSite = regexp.MustCompile(`^(\s*)(\w+)( :?= )uint32\(bits\.LeadingZeros8
 // 32 bits wide, the value is 64. The mask is above every shift, so it never changes a result; with
 // the mask of the operand's own width the compiler emits the shift alone.
 var normWidth = map[string]string{
-	"rng": "31", "nr": "31", "s": "31", "split": "31", "nextRange": "31",
-	"value": "63", "nv": "63", "val": "63", "Value": "63", ")": "63",
+	"rng": "31", "nr": "31", "split": "31", "nextRange": "31",
+	"value": "63", "nv": "63", ")": "63",
 }
 
 // UseBoolnorm rewrites the renormalisations of src, which must have at least one, to boolnorm.Shift.
