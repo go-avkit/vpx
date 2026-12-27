@@ -589,9 +589,13 @@ func vp8LFKernelPatches() []Patch {
 }
 
 // vp8InterMBPatches makes the whole-vector inter macroblock try the one call of
-// go-videodsp/kernels for its three planes first.
+// go-videodsp/kernels for its three planes first. It also drops the function's
+// nosplit directive: compiled without optimisation, the frame does not fit in
+// the stack a nosplit function may use, and the program does not link.
 func vp8InterMBPatches() []Patch {
 	return []Patch{
+		{"surface the error.\n//\n//go:nosplit\nfunc reconstructWholeMVInterMacroblockFast(",
+			"surface the error.\nfunc reconstructWholeMVInterMacroblockFast("},
 		{"\t\"github.com/thesyncim/govpx/internal/vp8/dsp\"\n)\n",
 			"\t\"github.com/thesyncim/govpx/internal/vp8/dsp\"\n\t\"github.com/go-videodsp/kernels/mc\"\n)\n"},
 		{"\tuseBilinear bool\n\tfullPixel   bool\n}\n",
