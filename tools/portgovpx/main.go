@@ -529,6 +529,33 @@ func init() {
 	Patches["internal/pixel/filter_arm64.go"] = arm64
 	Patches["internal/pixel/filter_avx2.go"] = wide
 	Patches["internal/pixel/filter_six_simd.go"] = narrow
+
+	Patches["internal/vp8/decoder/reconstruct.go"], Patches["internal/vp8/decoder/wavefront.go"] = vp8IntraPatches()
+}
+
+// vp8IntraPatches makes the four places that reconstruct an intra macroblock
+// of a frame call reconstructIntraAt (internal/vp8/decoder/intra_direct.go),
+// which predicts from the frame where the border is in it.
+func vp8IntraPatches() (reconstruct, wavefront []Patch) {
+	const (
+		refs    = "refs := BuildIntraPredictorRefs(img, row, col, &scratch.Refs)\n"
+		planes  = ", &(*dequants)[mode.SegmentID], refs, img.Y[yOff:], img.YStride, img.U[uOff:], img.UStride, img.V[vOff:], img.VStride, &scratch.Residual) {\n"
+		call    = "if !ReconstructIntraMacroblock(mode, "
+		direct  = "if !reconstructIntraAt(img, row, col, mode, "
+		offsets = "\t\tyOff := yRow + col*16\n\t\tuOff := uRow + col*8\n\t\tvOff := vRow + col*8\n"
+	)
+	threaded := func(cond string) Patch {
+		return Patch{"\t\t\t\t" + cond + "\t\t\t\t\t" + refs + "\t\t\t\t\t" + call + "tok" + planes,
+			"\t\t\t\t" + cond + "\t\t\t\t\t" + direct + "tok, &(*dequants)[mode.SegmentID], scratch) {\n"}
+	}
+	return []Patch{
+		{"\tyRow := row * 16 * img.YStride\n\tuRow := row * 8 * img.UStride\n\tvRow := row * 8 * img.VStride\n\tfor col := range cols {\n\t\tindex := row*cols + col\n",
+			"\tfor col := range cols {\n\t\tindex := row*cols + col\n"},
+		{"\t\t" + refs + offsets + "\t\t" + call + "&tokens[index]" + planes,
+			"\t\t" + direct + "&tokens[index], &(*dequants)[mode.SegmentID], scratch) {\n"},
+		{"\t\t\t" + refs + "\t\t\t" + call + "&rowTokens[col]" + planes,
+			"\t\t\t" + direct + "&rowTokens[col], &(*dequants)[mode.SegmentID], scratch) {\n"},
+	}, []Patch{threaded("if j.keyFrame {\n"), threaded("if mode.RefFrame == common.IntraFrame {\n")}
 }
 
 // vp8LFKernelPatches makes the twelve VP8 loop-filter dispatch functions try
