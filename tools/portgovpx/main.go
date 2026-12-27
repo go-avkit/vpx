@@ -459,6 +459,12 @@ var Patches = map[string][]Patch{
 	"internal/vp8/decoder/loopfilter.go": {
 		{"fusedV = macroInternalLoopFilter && col > 0", "fusedV = macroInternalLoopFilter && !lfKernels && col > 0"},
 		{"fusedH = macroInternalLoopFilter && row > 0", "fusedH = macroInternalLoopFilter && !lfKernels && row > 0"},
+		// There, a whole row goes to the kernels in one call (internal/vp8/decoder/lf_row.go), keeping
+		// the per-macroblock loops below as the fallback and the reference.
+		{"func applyNormalLoopFilterRow(img *common.Image, row int, cols int, modes []MacroblockMode, frameType common.FrameType, lfi *common.LoopFilterInfo) error {\n",
+			"func applyNormalLoopFilterRow(img *common.Image, row int, cols int, modes []MacroblockMode, frameType common.FrameType, lfi *common.LoopFilterInfo) error {\n\tif lfRowUsable(img) {\n\t\treturn filterNormalRow(img, row, cols, modes, frameType, lfi, true)\n\t}\n"},
+		{"func applyNormalLoopFilterRowUnchecked(img *common.Image, row int, cols int, modes []MacroblockMode, frameType common.FrameType, lfi *common.LoopFilterInfo) {\n",
+			"func applyNormalLoopFilterRowUnchecked(img *common.Image, row int, cols int, modes []MacroblockMode, frameType common.FrameType, lfi *common.LoopFilterInfo) {\n\tif lfRowUsable(img) {\n\t\tfilterNormalRow(img, row, cols, modes, frameType, lfi, false)\n\t\treturn\n\t}\n"},
 	},
 	// Store-forwarding stalls in the VP9 mode parser (vpx v0.5.1).
 	"internal/vp9/codec/vp9_decoder_modes.go": append(vp9ModesPatches(), vp9SkipCtxModesPatches()...),
