@@ -152,26 +152,7 @@ func DecodeInterModeGrid(br *boolcoder.Decoder, rows int, cols int, segmentation
 	if _, err := validateModeGrid(rows, cols, modes); err != nil {
 		return err
 	}
-	for row := range rows {
-		for col := range cols {
-			index := row*cols + col
-			var above *MacroblockMode
-			var left *MacroblockMode
-			var aboveLeft *MacroblockMode
-			if row > 0 {
-				above = &modes[index-cols]
-			}
-			if col > 0 {
-				left = &modes[index-1]
-			}
-			if row > 0 && col > 0 {
-				aboveLeft = &modes[index-cols-1]
-			}
-			if err := decodeInterMacroblockAt(br, row, col, rows, cols, segmentation, modeHeader, probs, above, left, aboveLeft, signBias, &modes[index]); err != nil {
-				return err
-			}
-		}
-	}
+	decodeInterModes(br, rows, cols, segmentation, modeHeader, probs, signBias, modes)
 	return nil
 }
 
