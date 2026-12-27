@@ -531,6 +531,26 @@ func init() {
 	Patches["internal/pixel/filter_six_simd.go"] = narrow
 
 	Patches["internal/vp8/decoder/reconstruct.go"], Patches["internal/vp8/decoder/wavefront.go"] = vp8IntraPatches()
+	Patches["internal/vp8/decoder/modes.go"] = append(Patches["internal/vp8/decoder/modes.go"], vp8InterModePatch())
+}
+
+// vp8InterModePatch makes DecodeInterModeGrid read the modes with
+// decodeInterModes (internal/vp8/decoder/inter_modes.go), which works out a
+// macroblock's candidate vectors only when its mode needs them.
+func vp8InterModePatch() Patch {
+	const (
+		before = "\t\treturn err\n\t}\n"
+		after  = "\treturn nil\n}\n\nfunc DecodeInterModeGridWithErrorConcealment("
+	)
+	return Patch{before +
+		"\tfor row := range rows {\n\t\tfor col := range cols {\n\t\t\tindex := row*cols + col\n" +
+		"\t\t\tvar above *MacroblockMode\n\t\t\tvar left *MacroblockMode\n\t\t\tvar aboveLeft *MacroblockMode\n" +
+		"\t\t\tif row > 0 {\n\t\t\t\tabove = &modes[index-cols]\n\t\t\t}\n" +
+		"\t\t\tif col > 0 {\n\t\t\t\tleft = &modes[index-1]\n\t\t\t}\n" +
+		"\t\t\tif row > 0 && col > 0 {\n\t\t\t\taboveLeft = &modes[index-cols-1]\n\t\t\t}\n" +
+		"\t\t\tif err := decodeInterMacroblockAt(br, row, col, rows, cols, segmentation, modeHeader, probs, above, left, aboveLeft, signBias, &modes[index]); err != nil {\n" +
+		"\t\t\t\treturn err\n\t\t\t}\n\t\t}\n\t}\n" + after,
+		before + "\tdecodeInterModes(br, rows, cols, segmentation, modeHeader, probs, signBias, modes)\n" + after}
 }
 
 // vp8IntraPatches makes the four places that reconstruct an intra macroblock
