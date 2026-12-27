@@ -131,8 +131,6 @@ func newFrameInterRefState(ref *common.Image, cfg InterPredictionConfig) InterFr
 // ReconstructWholeMVInterMacroblock for use inside the grid loop where
 // precomputed reference state is available. Returns false on validation
 // failure so the caller can fall back / surface the error.
-//
-//go:nosplit
 func reconstructWholeMVInterMacroblockFast(state *InterFrameRefState, mode *MacroblockMode, tokens *MacroblockTokens, dequant *common.MacroblockDequant, y []byte, yStride int, u []byte, uStride int, v []byte, vStride int, scratch *MacroblockResidual, mbRow int, mbCol int) bool {
 	if state == nil || !state.ready {
 		return false
