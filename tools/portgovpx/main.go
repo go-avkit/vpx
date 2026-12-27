@@ -466,6 +466,9 @@ var Patches = map[string][]Patch{
 		{"func applyNormalLoopFilterRowUnchecked(img *common.Image, row int, cols int, modes []MacroblockMode, frameType common.FrameType, lfi *common.LoopFilterInfo) {\n",
 			"func applyNormalLoopFilterRowUnchecked(img *common.Image, row int, cols int, modes []MacroblockMode, frameType common.FrameType, lfi *common.LoopFilterInfo) {\n\tif lfRowUsable(img) {\n\t\tfilterNormalRow(img, row, cols, modes, frameType, lfi, false)\n\t\treturn\n\t}\n"},
 	},
+	// Where the kernels run, a macroblock with one motion vector is predicted in one call
+	// (internal/vp8/decoder/mc_kernels_*.go), keeping the calls per plane as the fallback.
+	"internal/vp8/decoder/reconstruct_inter_fast.go": vp8InterMBPatches(),
 	// Store-forwarding stalls in the VP9 mode parser (vpx v0.5.1).
 	"internal/vp9/codec/vp9_decoder_modes.go": append(vp9ModesPatches(), vp9SkipCtxModesPatches()...),
 	// The skipped-block context reset takes the position, not two arrays of offsets.
@@ -555,6 +558,21 @@ func vp8LFKernelPatches() []Patch {
 		add("mbLoopFilterVerticalEdgeUV", uv, "lfKernelMBUVV", "u, v, stride, blimit, limit, thresh"),
 		add("loopFilterSimpleHorizontalEdge", simp, "lfKernelSimpleH", "s, stride, blimit"),
 		add("loopFilterSimpleVerticalEdge", simp, "lfKernelSimpleV", "s, stride, blimit"),
+	}
+}
+
+// vp8InterMBPatches makes the whole-vector inter macroblock try the one call of
+// go-videodsp/kernels for its three planes first.
+func vp8InterMBPatches() []Patch {
+	return []Patch{
+		{"\t\"github.com/thesyncim/govpx/internal/vp8/dsp\"\n)\n",
+			"\t\"github.com/thesyncim/govpx/internal/vp8/dsp\"\n\t\"github.com/go-videodsp/kernels/mc\"\n)\n"},
+		{"\tuseBilinear bool\n\tfullPixel   bool\n}\n",
+			"\tuseBilinear bool\n\tfullPixel   bool\n\n\t// oneCall is true where mc.VP8SixTapMB predicts the macroblock from planes.\n\toneCall bool\n\tplanes  mc.VP8Planes\n}\n"},
+		{"\t\tfullPixel:   cfg.FullPixel,\n\t}\n}\n",
+			"\t\tfullPixel:   cfg.FullPixel,\n\n\t\toneCall: mcKernels && !cfg.UseBilinear && ref.UStride == ref.VStride && uOrigin == vOrigin,\n\t\tplanes:  mc.VP8Planes{Y: yPlane, U: uPlane, V: vPlane, YStride: ref.YStride, UVStride: ref.UStride},\n\t}\n}\n"},
+		{"\tuOff := state.uOrigin + uvRow2*state.uStride + uvCol2\n\tvOff := state.vOrigin + uvRow2*state.vStride + uvCol2\n\n\t// --- Predict",
+			"\n\tif state.oneCall && uStride == vStride {\n\t\tdst := mc.VP8Planes{Y: y, U: u, V: v, YStride: yStride, UVStride: uStride}\n\t\tmc.VP8SixTapMB(&dst, 0, 0, &state.planes,\n\t\t\tstate.yOrigin+yRow*state.yStride+yCol, state.uOrigin+uvRow*state.uStride+uvCol,\n\t\t\tyXOffset, yYOffset, uvXOffset, uvYOffset)\n\t\tif !mode.MBSkipCoeff {\n\t\t\tdequantIDCTAddMacroblock(tokens, dequant, false, y, yStride, u, uStride, v, vStride)\n\t\t}\n\t\treturn true\n\t}\n\tuOff := state.uOrigin + uvRow2*state.uStride + uvCol2\n\tvOff := state.vOrigin + uvRow2*state.vStride + uvCol2\n\n\t// --- Predict"},
 	}
 }
 
