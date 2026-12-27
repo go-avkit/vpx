@@ -35,8 +35,13 @@ libvpx single core, same clips (M0 protocol): 2623, 2610, 2427.
 
 ## Against libvpx v1.17.0 on an EPYC 7702 (v0.5.33)
 
-The ratio depends on the processor. On an EPYC 7702 VM (Zen 2) v0.5.33 is further from libvpx than
-the runs on `fractal` (Zen 4) show. One decode of each 300-frame clip per run, 30 shuffled rounds, 3
+The ratio depends on the processor. The last cycles:u ratios taken on `fractal` (Zen 4), on the same
+clips and also with `GOEXPERIMENT=simd`, are lower: 1.17x for VP9 1 tile (v0.5.26, 16.86 against
+14.44 M per frame) and 1.18x for VP8 (v0.5.31, 14.87 against 12.57 M per frame). They come from one
+binary of each decoder and from older versions, so the two processors were not compared on one
+version. The v0.5.20 ratios further down are older still.
+
+On an EPYC 7702 VM (Zen 2), v0.5.33. One decode of each 300-frame clip per run, 30 shuffled rounds, 3
 binary copies each, one pinned core, `GOEXPERIMENT=simd`, `GOAMD64=v1`, load of at most 16 on 32
 cores, `vpxdec --threads=1 --noblit`; medians, libvpx / vpx:
 
