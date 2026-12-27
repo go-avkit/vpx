@@ -1,6 +1,7 @@
 package main
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 )
@@ -40,14 +41,25 @@ func f(value uint64, nr uint32, count int32) (uint64, uint32, int32) {
 }
 `
 
+// useBoolnorm is UseBoolnorm with a panic reported as an error: a line that is not a renormalisation
+// must be passed over, not read as one.
+func useBoolnorm(src string) (out []byte, err error) {
+	defer func() {
+		if r := recover(); r != nil {
+			err = fmt.Errorf("UseBoolnorm panicked: %v", r)
+		}
+	}()
+	return UseBoolnorm([]byte(src), "a.go")
+}
+
 func TestUseBoolnorm(t *testing.T) {
-	got, err := UseBoolnorm([]byte(normIn), "a.go")
+	got, err := useBoolnorm(normIn)
 	if err != nil || string(got) != normOut {
 		t.Fatalf("got %v\n%s", err, got)
 	}
 	// Beside other packages of the module, the import goes in their group.
 	const group = "\n\t\"github.com/thesyncim/govpx/internal/x\"\n"
-	got, err = UseBoolnorm([]byte(strings.Replace(normIn, "bits\"\n", "bits\"\n"+group, 1)), "a.go")
+	got, err = useBoolnorm(strings.Replace(normIn, "bits\"\n", "bits\"\n"+group, 1))
 	want := strings.Replace(normOut, "boolnorm\"\n", "boolnorm\"\n"+group[1:], 1)
 	if err != nil || string(got) != want {
 		t.Fatalf("got %v\n%s", err, got)
@@ -62,7 +74,7 @@ func TestUseBoolnormRefuses(t *testing.T) {
 		{"one operand", "rng := nr << shift", "rng := nr", "shifts 1 operands"},
 		{"no import", "\t\"math/bits\"\n", "", "imported 0 times"},
 	} {
-		_, err := UseBoolnorm([]byte(strings.ReplaceAll(normIn, c.old, c.new)), "a.go")
+		_, err := useBoolnorm(strings.ReplaceAll(normIn, c.old, c.new))
 		if err == nil || !strings.Contains(err.Error(), c.want) || !strings.HasPrefix(err.Error(), "a.go: ") {
 			t.Errorf("%s: err = %v, want one with %q", c.name, err, c.want)
 		}
